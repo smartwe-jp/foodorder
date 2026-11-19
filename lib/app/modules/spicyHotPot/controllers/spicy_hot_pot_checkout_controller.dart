@@ -418,7 +418,6 @@ class SpicyHotPotCheckoutController extends GetxController with StateMixin {
   /// 汤底规格弹窗（复用菜单页 OptionView）
   void _showSoupOptionDialog(Map item) {
     if (_soupOptionDialogShowing) return;
-    _soupOptionDialogShowing = true;
     logI('[麻辣烫] 打开汤底规格弹窗 title=${item['mainTitle']}');
 
     final optionInfo =
@@ -451,7 +450,7 @@ class SpicyHotPotCheckoutController extends GetxController with StateMixin {
     final subtitle = item['subtitle'];
     final subtitleList = subtitle is List ? subtitle : const [];
 
-    Get.generalDialog(
+    final dialog = Get.generalDialog(
       pageBuilder: (_, __, ___) => OptionView(
         isLabel: !hasImage,
         languageKey: checkLanguage.value,
@@ -481,7 +480,9 @@ class SpicyHotPotCheckoutController extends GetxController with StateMixin {
       barrierColor: Colors.black54,
       transitionDuration: Duration.zero,
       transitionBuilder: (_, __, ___, child) => child,
-    ).whenComplete(() {
+    );
+    _soupOptionDialogShowing = true;
+    dialog.whenComplete(() {
       _soupOptionDialogShowing = false;
     });
   }
@@ -710,7 +711,6 @@ class SpicyHotPotCheckoutController extends GetxController with StateMixin {
     List<Map<String, dynamic>> baseCartItems,
   ) {
     if (_giftDialogShowing) return;
-    _giftDialogShowing = true;
     logI('[麻辣烫] 打开赠品规格弹窗 gift=${gift['mainTitle']}');
 
     final optionInfo =
@@ -734,7 +734,7 @@ class SpicyHotPotCheckoutController extends GetxController with StateMixin {
       });
     });
 
-    Get.generalDialog(
+    final dialog = Get.generalDialog(
       pageBuilder: (_, __, ___) => OptionView(
         isLabel: !hasImage,
         languageKey: checkLanguage.value,
@@ -774,7 +774,9 @@ class SpicyHotPotCheckoutController extends GetxController with StateMixin {
       barrierColor: Colors.black54,
       transitionDuration: Duration.zero,
       transitionBuilder: (_, __, ___, child) => child,
-    ).whenComplete(() {
+    );
+    _giftDialogShowing = true;
+    dialog.whenComplete(() {
       _giftDialogShowing = false;
     });
   }

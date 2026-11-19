@@ -16,11 +16,13 @@ import '../../../../widget/DialogUtils.dart';
 import 'option_list.dart';
 
 class OptionPreparedState {
+  final List<Map<String, dynamic>> optionInfo;
   final List<OptionGroup> optionGroupList;
   final List<String> selectOptionCodes;
   final int currentPrice;
 
   const OptionPreparedState({
+    required this.optionInfo,
     required this.optionGroupList,
     required this.selectOptionCodes,
     required this.currentPrice,
@@ -58,11 +60,19 @@ class OptionView extends StatefulWidget {
     final groups = <OptionGroup>[];
     final codes = <String>[];
     var price = itemPrice;
+    final normalizedGroups = <Map<String, dynamic>>[];
     for (final item in optionInfo) {
-      final selectedCodes = <dynamic>[];
+      final groupCode = item['groupCode']?.toString() ?? '';
+      final selectedCodes = <String>[];
       final selectedNames = <String>[];
+      final normalizedOptions = <Map<String, dynamic>>[];
       for (final option in item['optionVoList'] ?? const []) {
         final code = option['optionCode']?.toString() ?? '';
+        normalizedOptions.add({
+          ...Map<String, dynamic>.from(option),
+          'group': groupCode,
+          'optionCode': code,
+        });
         if (option['checked'] == true && code.isNotEmpty) {
           price += option['currentPrice'] is int
               ? option['currentPrice'] as int
@@ -72,8 +82,13 @@ class OptionView extends StatefulWidget {
           selectedNames.add(option['mainTitle'] ?? '');
         }
       }
+      normalizedGroups.add({
+        ...Map<String, dynamic>.from(item),
+        'groupCode': groupCode,
+        'optionVoList': normalizedOptions,
+      });
       groups.add(OptionGroup(
-        groupCode: item['groupCode'] ?? '',
+        groupCode: groupCode,
         groupName: item['groupName'] ?? '',
         selectedOptionCodes: selectedCodes,
         selectedOptionNames: selectedNames,
@@ -82,6 +97,7 @@ class OptionView extends StatefulWidget {
       ));
     }
     return OptionPreparedState(
+      optionInfo: normalizedGroups,
       optionGroupList: groups,
       selectOptionCodes: codes,
       currentPrice: price,
@@ -144,6 +160,7 @@ class OptionGroup {
 
 class _OptionViewState extends State<OptionView> {
 
+  late final List<Map<String, dynamic>> _optionInfo;
   late int _currentPrice;
   late String _mainTitle;
   late List _subtitle;
@@ -156,50 +173,18 @@ class _OptionViewState extends State<OptionView> {
   void initState() {
     super.initState();
     _initData();
-    final prepared = widget.preparedState;
-    if (prepared == null) {
-      _initOptionGroup();
-    } else {
-      _optionGroupList = prepared.optionGroupList;
-      _selectOptionCodes = List<String>.from(prepared.selectOptionCodes);
-      _currentPrice = prepared.currentPrice;
-    }
+    final prepared = widget.preparedState ?? OptionView.prepareState(
+      itemPrice: widget.itemPrice,
+      optionInfo: widget.optionInfo,
+    );
+    _optionInfo = prepared.optionInfo;
+    _optionGroupList = prepared.optionGroupList;
+    _selectOptionCodes = List<String>.from(prepared.selectOptionCodes);
+    _currentPrice = prepared.currentPrice;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       setState(() => _deferOptionImages = false);
     });
-  }
-
-  _initOptionGroup() {
-    //初始化选项组
-    for (var optionItem in widget.optionInfo) {
-      String groupCode = optionItem['groupCode'] ?? "";
-      List selectedOptionCodes = [];
-      List<String> selectedOptionNames = [];
-      String maxNum = '${optionItem['multipleState'] ?? 0}';
-      String minNum = '${optionItem['smallest'] ?? 0}';
-      List<dynamic> optionVoList = optionItem['optionVoList'] ?? [];
-      for (var option in optionVoList) {
-        String optionCode = option['optionCode'];
-        bool isSelected = option['checked'] ?? false;
-        if (isSelected && optionCode.isNotEmpty) {
-          final int optionPrice = option['currentPrice'] ?? 0;
-          _currentPrice += optionPrice;
-          selectedOptionCodes.add(optionCode);
-          _selectOptionCodes.add(optionCode);
-          selectedOptionNames.add(option['mainTitle'] ?? "");
-        }
-      }
-
-      _optionGroupList.add(OptionGroup(
-        groupCode: groupCode,
-        groupName: optionItem['groupName'] ?? "",
-        selectedOptionCodes: selectedOptionCodes,
-        selectedOptionNames: selectedOptionNames,
-        maxNum: maxNum,
-        minNum: minNum,
-      ));
-    }
   }
 
   _initData() {
@@ -331,14 +316,14 @@ class _OptionViewState extends State<OptionView> {
                         color: Color.fromRGBO(227, 227, 227, 1),
                       ),
 
-                      if(widget.optionInfo.length > 0)
+                      if (_optionInfo.isNotEmpty)
                         Container(
                           constraints: BoxConstraints(minHeight: ScreenAdapter.height(400),maxHeight: ScreenAdapter.height(1500),),
                           padding: EdgeInsets.only(left: ScreenAdapter.width(15),top: ScreenAdapter.height(10),right: ScreenAdapter.width(15),bottom: ScreenAdapter.height(10)),
                           child: Scrollbar(
                               child: SingleChildScrollView(
                                 physics: ClampingScrollPhysics(),
-                                child: _publicShowOneItemOptionGroup(widget.optionInfo),
+                                child: _publicShowOneItemOptionGroup(_optionInfo),
                               )
                           ),
                         ),

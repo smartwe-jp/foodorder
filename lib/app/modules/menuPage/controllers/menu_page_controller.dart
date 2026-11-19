@@ -1178,8 +1178,6 @@ print("加1了");
     if (_openOptionMenuCode != null) {
       return;
     }
-    _openOptionMenuCode = menuCode;
-
     final optionInfo =
         List<dynamic>.from(item['optionGroupVoList'] ?? const []);
     final prepared = OptionView.prepareState(
@@ -1187,7 +1185,7 @@ print("加1了");
       optionInfo: optionInfo,
     );
 
-    Get.generalDialog(
+    final dialog = Get.generalDialog(
       pageBuilder: (_, __, ___) => OptionView(
         isLabel: popupType != "v1",
         languageKey: checkLanguage.value,
@@ -1205,7 +1203,9 @@ print("加1了");
       barrierColor: Colors.black54,
       transitionDuration: Duration.zero,
       transitionBuilder: (_, __, ___, child) => child,
-    ).whenComplete(() {
+    );
+    _openOptionMenuCode = menuCode;
+    dialog.whenComplete(() {
       if (_openOptionMenuCode == menuCode) {
         _openOptionMenuCode = null;
       }
