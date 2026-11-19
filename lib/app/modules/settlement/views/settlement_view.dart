@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:foodorder/app/modules/settlement/controllers/settlement_controller_ui_extension.dart';
+import 'package:foodorder/app/services/CustomLogerHandler.dart';
 import 'package:foodorder/app/widget/KioskTap.dart';
 import 'stored_value_payment_guide.dart';
 import 'package:foodorder/app/widget/PressScaleButton.dart';
@@ -1260,8 +1261,9 @@ class SettlementView extends GetView {
                                     controller.cashPayCheck();
                                   } else {
                                     //交易未正常结束
-                                    debugPrint("交易未正常结束");
-                                    controller.resetToHome();
+                                    logger.info("---交易未正常结束---");
+                                    //controller.resetToHome();
+                                    return;
                                   }
                                 },
                                 child: Text(

@@ -39,7 +39,7 @@ class _PressScaleButtonState extends State<PressScaleButton> {
   void _setPressed(bool v) {
     if (_pressed == v) return;
     setState(() => _pressed = v);
-    if (!v) widget.onTap?.call();
+    //if (!v) widget.onTap?.call();
   }
 
   void _handleTapUp() {
@@ -53,6 +53,7 @@ class _PressScaleButtonState extends State<PressScaleButton> {
       onTapDown: (_) => _setPressed(true),
       onTapCancel: () => _setPressed(false),
       onTapUp: (_) => _handleTapUp(),
+      onTap: widget.onTap,
       child: AnimatedScale(
         scale: _pressed ? widget.pressedScale : 1.0,
         duration: widget.duration,
