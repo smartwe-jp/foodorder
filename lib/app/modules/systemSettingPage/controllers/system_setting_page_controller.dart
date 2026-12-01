@@ -648,6 +648,13 @@ class SystemSettingPageController extends GetxController with StateMixin {
       update();
   }
 
+  bool get kioskQuickTapEnabled =>
+      Get.find<MachineRuntimeService>().kioskQuickTapEnabled.value;
+
+  void setKioskQuickTapEnabled(bool enabled) {
+    _updateSystemSetting(MachineRuntimeService.quickTapSettingKey, enabled);
+  }
+
   checkMenuDirection(checkedType) {
     machineInfo.menu_direction = checkedType;
     _updateSystemSetting("menuDirection", checkedType);

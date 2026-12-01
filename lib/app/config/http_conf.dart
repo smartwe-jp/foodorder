@@ -91,6 +91,7 @@ const servicePath = {
       base_url + 'pad/web/boot/reimburse/query', //通过领収书注文番号开始查询
   'webBootReimburseExecute':
       base_url + 'pad/web/boot/reimburse/execute', //扫码支付的退款开始执行
+  'webBootWalletRefund': base_url + 'web/boot/walletRefund/',
   'webBootReimburseNotify': base_url + 'pad/web/boot/reimburse/notify', //退款执行通知
 
   //领收书相关

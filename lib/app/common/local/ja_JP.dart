@@ -78,10 +78,10 @@ const Map<String, String> ja_JP = {
         "show_please_select_error":"メニューをお選びください",
 
         "settlement_top_title_cash":"現金",
-        'settlement_stored_value': 'SmartWe Wallet',
-        'settlement_stored_value_scan': 'SmartWe Wallet の支払いコードをご提示ください',
+        'settlement_stored_value': '会員カード',
+        'settlement_stored_value_scan': '会員カードの支払いコードをご提示ください',
         'settlement_stored_value_scan_hint': '支払いコードを本機の読取口にかざしてください',
-        'settlement_stored_value_open': 'SmartWe Wallet を開く',
+        'settlement_stored_value_open': '会員カードを開く',
         'settlement_stored_value_open_hint': 'スマートフォンで読み取り、残高確認・チャージができます',
         "settlement_top_title_qr":"バーコード決済",
         "settlement_top_title_card":"クレジットカード",

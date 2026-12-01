@@ -20,6 +20,7 @@ import '../../../controllers/app_config.dart';
 import '../../../services/CustomLogerHandler.dart';
 import '../../../services/HomeServices.dart';
 import '../../../services/HttpService.dart';
+import '../../../services/wallet_refund_service.dart';
 import '../../../services/ScreenAdapter.dart';
 import '../../../services/cashMoneyParser.dart';
 import '../../../widget/DialogUtils.dart';
@@ -66,6 +67,10 @@ class ReimburseOrderController extends GetxController with StateMixin {
 
   RxInt socketNumberTimes = 0.obs;
   RxMap usbDevice = {}.obs;
+
+  final WalletRefundService _walletRefundService = WalletRefundService();
+  bool _walletRefundInFlight = false;
+  final Set<String> _refundedWalletOrders = {};
 
   late ReimbursePrintView reimbursePrintView;
   late Size reimbursePrintViewSize;
@@ -116,6 +121,7 @@ class ReimburseOrderController extends GetxController with StateMixin {
   }
 
   queryOrder() {
+    if (_walletRefundInFlight) return;
     if (orderIdController.text == "") {
       update();
       return;
@@ -164,6 +170,7 @@ class ReimburseOrderController extends GetxController with StateMixin {
   }
 
   refoundOrderAlert(orderinfo, refoundView, viewSize) {
+    if (_walletRefundInFlight) return;
     reimbursePrintView = refoundView;
     reimbursePrintViewSize = viewSize;
     Get.dialog(
@@ -171,6 +178,7 @@ class ReimburseOrderController extends GetxController with StateMixin {
             title: "お知らせ",
             canceltitle: "いいえ",
             confirmtitle: "はい", confirm: () async {
+          if (_walletRefundInFlight) return;
           Get.back();
           refundInfo.value = orderinfo;
           await refoundOrder();
@@ -181,6 +189,7 @@ class ReimburseOrderController extends GetxController with StateMixin {
   }
 
   refoundOrder() async {
+    if (_walletRefundInFlight) return;
     if (refundInfo.value["payChannel"] == "Edy") {
       refundFailedAlert();
     } else if (refundInfo.value["payChannel"] == "Cash") {
@@ -194,12 +203,67 @@ class ReimburseOrderController extends GetxController with StateMixin {
       }
 
       startOutPutMoney(refundInfo["amount"]);
+    } else if (refundInfo["payChannel"] == "StoredValue") {
+      await refundWalletPay();
     } else if (refundInfo["payChannel"] == "CreditCard") {
       showPosEasyLoading();
       refundCreditCard();
     } else {
       showPosEasyLoading();
       refundScanCodePay();
+    }
+  }
+
+  Future<void> refundWalletPay() async {
+    if (_walletRefundInFlight) return;
+    final orderId = refundInfo['orderId']?.toString() ?? '';
+    if (_refundedWalletOrders.contains(orderId)) {
+      hadRefundAlert();
+      return;
+    }
+    _walletRefundInFlight = true;
+    showPosEasyLoading();
+    try {
+      try {
+        await _walletRefundService.refund(orderId);
+      } catch (error) {
+        await EasyLoading.dismiss();
+        if (isClosed) return;
+        final detail = error is WalletRefundException
+            ? error.message
+            : '返金結果を確認できませんでした。';
+        await Get.dialog(
+          DialogUtils.alertOneButton(
+            '$detail\n再操作や別の方法での返金を行う前に、注文と会員カードの返金状況を確認してください。',
+            title: 'お知らせ', confirmtitle: 'はい', confirm: () => Get.back(),
+          ),
+          barrierDismissible: false,
+        );
+        return;
+      }
+
+      _refundedWalletOrders.add(orderId);
+      await EasyLoading.dismiss();
+      if (isClosed) return;
+      var message = '返金成功';
+      try {
+        await printReimburseReceipt(reimbursePrintViewSize, reimbursePrintView);
+      } catch (_) {
+        // A printing failure must not be reported as a refund failure.
+        message = '返金は完了しましたが、返金伝票を印刷できませんでした。';
+      }
+      orderIdController.clear();
+      orderList.clear();
+      refundInfo.clear();
+      update();
+      if (isClosed) return;
+      await Get.dialog(
+        DialogUtils.alertOneButton(message,
+          title: 'お知らせ', confirmtitle: 'はい', confirm: () => Get.back()),
+        barrierDismissible: false,
+      );
+    } finally {
+      _walletRefundInFlight = false;
     }
   }
 

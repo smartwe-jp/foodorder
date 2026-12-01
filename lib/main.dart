@@ -19,6 +19,8 @@ import 'app/config/app_variant.dart';
 import 'app/config/color.dart';
 import 'app/controllers/app_config.dart';
 import 'app/routes/app_pages.dart';
+import 'app/services/machine_runtime_service.dart';
+import 'app/widget/KioskTap.dart';
 import 'app/print_failed/print_failed_models.dart';
 
 class _NavBounceTrack {
@@ -138,7 +140,10 @@ void main() {
                         ///设置文字大小不随系统设置改变
                         data: MediaQuery.of(context)
                             .copyWith(textScaleFactor: 1.0),
-                        child: FlutterEasyLoading(child: widget),
+                        child: KioskTapSettings(
+                          quickTapEnabled: Get.find<MachineRuntimeService>().kioskQuickTapEnabled,
+                          child: FlutterEasyLoading(child: widget),
+                        ),
                       );
                     },
                   ));

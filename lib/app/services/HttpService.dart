@@ -37,6 +37,14 @@ Future request(
       },
       onError: (DioException e, handler) {
         logE("Error: ${e.message}");
+        logE(
+          'HTTP error: ${e.requestOptions.method} ${e.requestOptions.uri.path} '
+          'status=${e.response?.statusCode ?? "no response"} '
+          'type=${e.type.name}',
+        );
+        if (e.response != null) {
+          logE('HTTP error response body: ${e.response!.data}');
+        }
         handler.next(e);
       },
     ));

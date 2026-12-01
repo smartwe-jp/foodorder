@@ -123,6 +123,16 @@ class SystemSettingPage extends GetView<SystemSettingPageController> {
                 showCheckout: logic.machineInfo.actuarial,
               ),
               _setMenuDirection(logic.machineInfo.systemSettingInfo),
+              Card(
+                color: Colors.white,
+                margin: const EdgeInsets.all(8),
+                child: SwitchListTile(
+                  title: _settingTitle('かんたんタッチ'),
+                  subtitle: const Text('オンにすると、指が多少ずれてもタップできます。オフにすると、スクロール操作による誤タップを防げます。'),
+                  value: logic.kioskQuickTapEnabled,
+                  onChanged: logic.setKioskQuickTapEnabled,
+                ),
+              ),
               _machineTypeArea(logic.machineInfo.systemSettingInfo),
               _allowReceiptArea(logic.machineInfo.systemSettingInfo),
               _setPrintPaperTxtSize(logic.machineInfo.systemSettingInfo),
