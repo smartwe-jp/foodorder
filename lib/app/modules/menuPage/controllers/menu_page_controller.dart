@@ -1542,8 +1542,7 @@ print("加1了");
             //   await CashChanger.endDeposit(DepositAction.repay.index);
             // }
             debugPrint('onCancelClick');
-            paymentIsShow = false;
-            canAddCart.value = true;
+            resumeOrderingAfterPayment();
             if (isBack == "back") {
               CancelOrder();
             }
@@ -1616,6 +1615,13 @@ print("加1了");
       "model": "0",
     };
     request('webBootCancelV1', method: 'POST', parameters: formData);
+  }
+
+  /// 支付流程已结束，恢复复用菜单页的点单状态。
+  void resumeOrderingAfterPayment() {
+    paymentIsShow = false;
+    showOpenPayment.value = false;
+    canAddCart.value = true;
   }
 
   clearOrderList() async {
