@@ -3,6 +3,7 @@ import '../../settlement/views/product_label.dart';
 
 class LabelPrintControls extends StatelessWidget {
   final Map printer;
+  final ValueChanged<String> onQrSideChanged;
   final ValueChanged<String> onPresetChanged;
   final Widget Function() buildSample;
   final ValueChanged<Widget> onPrintSample;
@@ -10,13 +11,29 @@ class LabelPrintControls extends StatelessWidget {
       {super.key,
       required this.printer,
       required this.onPresetChanged,
+      required this.onQrSideChanged,
       required this.buildSample,
       required this.onPrintSample});
 
   @override
   Widget build(BuildContext context) {
     final settings = LabelPrintSettings.fromPrinter(printer);
-    return Row(
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        const Text('QRコードの印刷位置', style: TextStyle(fontFamily: 'NotoSansJP',
+            fontSize: 20, fontWeight: FontWeight.w600, color: Colors.black54)),
+        DropdownButton<String>(
+          value: settings.qrOnRight ? 'right' : 'left',
+          items: const [
+            DropdownMenuItem(value: 'left', child: Text('左')),
+            DropdownMenuItem(value: 'right', child: Text('右')),
+          ],
+          onChanged: (value) {
+            if (value != null) onQrSideChanged(value);
+          },
+        ),
+      ]),
+      Row(
         mainAxisAlignment: MainAxisAlignment.start,
         children: [
           const Text('ラベル文字サイズ',
@@ -109,6 +126,7 @@ class LabelPrintControls extends StatelessWidget {
                               child: const Text('試し印刷')),
                         ]);
                   })),
-        ]);
+        ]),
+    ]);
   }
 }

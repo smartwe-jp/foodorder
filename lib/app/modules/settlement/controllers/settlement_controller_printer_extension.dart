@@ -13,6 +13,7 @@ import 'package:foodorder/app/controllers/machine_info.dart';
 import 'package:foodorder/app/models/sse_subscription_setting.dart';
 import 'package:foodorder/app/services/CustomLogerHandler.dart';
 import 'package:foodorder/app/services/HomeServices.dart';
+import 'package:foodorder/app/services/logUtil.dart';
 import 'package:foodorder/app/services/print_failed_service.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -43,8 +44,6 @@ class PrintTask {
     required this.printInfo,
   });
 }
-
-enum OrderType { shopin, takeout, pickup, delivery }
 
 class PrintService extends GetxService {
   final MachineInfoController _machineInfo;
@@ -206,9 +205,8 @@ class PrintService extends GetxService {
 
   _orderTypeFromString(String orderTypeStr) {
     switch (orderTypeStr.toLowerCase()) {
-      case 'Shop_In':
+      case 'shop_in':
         return OrderType.shopin;
-      case 'Takeout':
       case 'takeout':
         return OrderType.takeout;
       case 'pickup':
@@ -223,6 +221,7 @@ class PrintService extends GetxService {
   void printData(Map data,
       {bool fromSSE = true, String orderId = "", shopName = ""}) async {
     logI("---printData---: ${data}");
+    LogUtil.d("---printData all---: ${data}");
     String uuid = fromSSE ? data['uuid'].toString() : Uuid().v4();
     //如果数据库已经有该uuid则不打印返回
     if (_service.records.any((r) => r.uuid == uuid || r.uuid.startsWith('$uuid:'))) {
@@ -315,7 +314,7 @@ class PrintService extends GetxService {
             // Generate the receipt widget
             itemCount += 1;
             final receiptWidget = buildProductLabel(printer, ProductLabelData(
-              name: name, number: orderSnCode,
+              name: name, number: orderSnCode, orderType: parsedOrderType,
               options: options.entries.map((entry) => optionItem(entry.key, entry.value)).join('、'),
               index: '$totalQty-$itemCount', time: time, orderId: orderId,
               shopName: shopName, qr: extend1qr,
@@ -642,12 +641,14 @@ class PrintService extends GetxService {
       return largeLabelItem(data.name, data.number, legacyOptions,
         settings.width.toDouble(), settings.height.toDouble(),
         _labelMaxLine(settings.height), settings.printQr, data.qr,
-        settings.rotate, data.index, data.time, data.orderId, data.shopName);
+        settings.rotate, data.index, data.time, data.orderId, data.shopName,
+        orderType: data.orderType, qrOnRight: settings.qrOnRight);
     }
     return labelItem(data.name, data.number, legacyOptions,
       settings.width.toDouble(), settings.height.toDouble(),
       _labelMaxLine(settings.height), settings.rotate, data.index,
-      '${data.orderId}#${data.time}', settings.printQr, data.qr);
+      '${data.orderId}#${data.time}', settings.printQr, data.qr,
+      orderType: data.orderType, qrOnRight: settings.qrOnRight);
   }
 
   Widget labelItem(
@@ -662,14 +663,16 @@ class PrintService extends GetxService {
     String time,
     bool printOptionCode,
     String extend1qr,
-    {OrderType orderType = OrderType.shopin}
+    {OrderType orderType = OrderType.shopin, bool qrOnRight = false}
   ) {
+    final showQr = extend1qr.isNotEmpty && printOptionCode;
+    final qrSize = min(140.0, printHeight.w * .32) * LabelPrintSettings.legacyQrScale;
     return LabelConstrainedBox(
       Transform(
         transform: Matrix4.rotationZ(rotate ? pi : 0.0),
         alignment: Alignment.center,
         child: Container(
-          padding: EdgeInsets.only(right: 3, bottom: 10),
+          padding: EdgeInsets.only(right: 3, top: LabelPrintSettings.extraTopInset.w, bottom: showQr ? LabelPrintSettings.qrBottomInset.w : 10),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.start,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -679,7 +682,7 @@ class PrintService extends GetxService {
                 minHeight: 60,
                 // maxHeight: 100, // 先去掉，避免总被顶到上限
               ),
-              child: Row(
+              child: ProductLabelHeader(orderType, Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: CrossAxisAlignment.end, 
                 children: [
@@ -731,14 +734,12 @@ class PrintService extends GetxService {
                     ),
                   ),
                 ],
-              ),
+              )),
             ),
 
               
-              Divider(
-                color: Colors.black,
-                thickness: 2,
-              ),
+              const Divider(height: 2, thickness: 2, color: Colors.black),
+              const SizedBox(height: 7),
               Expanded(
                 //flex: 2,
                 child: Column(
@@ -767,12 +768,13 @@ class PrintService extends GetxService {
                   ],
                 ),
               ),
-              if (extend1qr.isNotEmpty && printOptionCode)
+              if (showQr)
               Container(
-                margin: EdgeInsets.only(left: 10),
+                alignment: qrOnRight ? Alignment.bottomRight : Alignment.bottomLeft,
+                margin: const EdgeInsets.symmetric(horizontal: 10),
                 child: BarcodeWidget(
-                height: 140,
-                width: 140,
+                height: qrSize,
+                width: qrSize,
                 barcode: Barcode.qrCode(),
                 data: extend1qr,
               ))
@@ -799,23 +801,39 @@ class PrintService extends GetxService {
     String time,
     String orderId,
     String shopName,
-    {OrderType orderType = OrderType.shopin}
+    {OrderType orderType = OrderType.shopin, bool qrOnRight = false}
   ) {
+    final showQr = extend1qr.isNotEmpty && printOptionCode;
+    final title = Text(
+                name,
+                maxLines: 2,
+                textAlign: TextAlign.left,
+                style: TextStyle(
+                  fontSize: 32,
+                  color: Colors.black,
+                  fontWeight: FontWeight.bold,
+                ),
+                overflow: TextOverflow.ellipsis, // 超出部分显示省略号
+              );
     return LabelConstrainedBox(
       Transform(
         transform: Matrix4.rotationZ(rotate ? pi : 0.0),
         alignment: Alignment.center,
         child: Container(
-          padding: EdgeInsets.only(left:3, right: 3, top:1, bottom: 20),
+          padding: EdgeInsets.only(left:3, right: 3, top: 1 + LabelPrintSettings.extraTopInset.w, bottom: showQr ? LabelPrintSettings.qrBottomInset.w : 20),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              ProductLabelHeader(orderType, Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Text(
+                  Flexible(child: Text(
                     ' # ' + number,
                     textAlign: TextAlign.right,
                     maxLines: 1,
@@ -825,7 +843,7 @@ class PrintService extends GetxService {
                       fontWeight: FontWeight.bold,
                     ),
                     overflow: TextOverflow.ellipsis, // 超出部分显示省略号
-                  ),
+                  )),
                   Text(
                     index,
                     textAlign: TextAlign.right,
@@ -839,21 +857,10 @@ class PrintService extends GetxService {
                   ),
                 ],
               ),
-              Text(
-                name,
-                maxLines: 2,
-                textAlign: TextAlign.left,
-                style: TextStyle(
-                  fontSize: 32,
-                  color: Colors.black,
-                  fontWeight: FontWeight.bold,
-                ),
-                overflow: TextOverflow.ellipsis, // 超出部分显示省略号
-              ),
-              Divider(
-                color: Colors.black,
-                thickness: 2,
-              ),
+              title,
+              ])),
+              const Divider(height: 2, thickness: 2, color: Colors.black),
+              const SizedBox(height: 7),
               Expanded(
                 //flex: 2,
                 child: Container(
@@ -864,13 +871,15 @@ class PrintService extends GetxService {
               ),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                textDirection: showQr && qrOnRight ? TextDirection.rtl : TextDirection.ltr,
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  if (extend1qr.isNotEmpty && printOptionCode)
+                  if (showQr)
                     Container(
-                        margin: EdgeInsets.only(left: 10),
+                        margin: const EdgeInsets.symmetric(horizontal: 10),
                         child: BarcodeWidget(
-                          height: 140,
-                          width: 140,
+                          height: 140 * LabelPrintSettings.legacyQrScale,
+                          width: 140 * LabelPrintSettings.legacyQrScale,
                           barcode: Barcode.qrCode(),
                           data: extend1qr,
                         )),
@@ -917,20 +926,7 @@ class PrintService extends GetxService {
     );
   }
 
-  _getOrderTypeIcon(OrderType orderType) {
-    switch (orderType) {
-      case OrderType.shopin:
-        return Icons.home_outlined;
-      case OrderType.takeout:
-        return Icons.shopping_bag_outlined;
-      case OrderType.pickup:
-        return Icons.shopping_bag_outlined;
-      case OrderType.delivery:
-        return Icons.delivery_dining_sharp;
-      default:
-        return Icons.restaurant;
-    }
-  }
+
 
   Widget headReceiptWidget(
       String fromPlate,
@@ -964,7 +960,7 @@ class PrintService extends GetxService {
                               Row(
                                 children: [
                                   Icon(
-                                    _getOrderTypeIcon(orderType),
+                                    orderType.icon,
                                     size: 56,
                                     color: Colors.black,
                                   ),
@@ -1344,7 +1340,7 @@ class PrintService extends GetxService {
                 children: [
                   if (isTakeOut && !isCenterPrint)
                     Icon(
-                      _getOrderTypeIcon(orderType),
+                      orderType.icon,
                       size: 50,
                       color: Colors.black,
                     ),

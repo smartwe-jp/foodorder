@@ -812,7 +812,7 @@ class SystemSettingPageController extends GetxController with StateMixin {
 
   updatePrinterInfo(int type, int receipt,
       {bool? isOff, int? continuous, String? printerIp, String? port, String? printSize, int? direction, bool? option,
-        bool? printCategory, bool? printHead, bool? printOptionCode, String? labelFontPreset}) async {
+        bool? printCategory, bool? printHead, bool? printOptionCode, String? labelFontPreset, String? labelQrSide}) async {
 
     if (machineInfo.printerList.isNotEmpty) {
       for (var i = 0; i < machineInfo.printerList.length; i++) {
@@ -821,6 +821,7 @@ class SystemSettingPageController extends GetxController with StateMixin {
           if(continuous != null) machineInfo.printerList[i]['continuous'] = continuous;
           if(printerIp != null) machineInfo.printerList[i]['printIp'] = printerIp;
           if(port != null) machineInfo.printerList[i]['printPort'] = port;
+          if(labelQrSide != null) machineInfo.printerList[i]['labelQrSide'] = labelQrSide;
           if(labelFontPreset != null) machineInfo.printerList[i]['labelFontPreset'] = labelFontPreset;
           if(printSize != null) machineInfo.printerList[i]['labelSize'] = printSize;
           if(direction != null) machineInfo.printerList[i]['direction'] = direction;

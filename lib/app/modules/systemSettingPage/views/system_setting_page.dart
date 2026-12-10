@@ -1456,6 +1456,7 @@ class SystemSettingPage extends GetView<SystemSettingPageController> {
           if (receipt == 1)
             LabelPrintControls(
               printer: printer,
+              onQrSideChanged: (value) => controller.updatePrinterInfo(type, receipt, labelQrSide: value),
               onPresetChanged: (value) => controller.updatePrinterInfo(type, receipt, labelFontPreset: value),
               buildSample: () => controller.printService.buildProductLabel(printer, ProductLabelData.sample),
               onPrintSample: (sample) => controller.printLabelPreview(printer, sample),

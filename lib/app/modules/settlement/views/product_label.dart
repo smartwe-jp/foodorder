@@ -10,6 +10,10 @@ class LabelPrintSettings {
   final int height;
   final String preset;
   final bool rotate;
+  static const double extraTopInset = 4;
+  static const double legacyQrScale = .8;
+  static const double qrBottomInset = 36;
+  final bool qrOnRight;
   final bool printQr;
 
   const LabelPrintSettings(
@@ -17,6 +21,7 @@ class LabelPrintSettings {
       required this.height,
       this.preset = 'legacy',
       this.rotate = false,
+      this.qrOnRight = false,
       this.printQr = true});
 
   factory LabelPrintSettings.fromPrinter(Map printer) {
@@ -32,6 +37,7 @@ class LabelPrintSettings {
           ? 'small'
           : (preset == 'standard' || preset == 'large' ? 'standard' : 'legacy'),
       rotate: printer['direction'] == 1,
+      qrOnRight: printer['labelQrSide'] == 'right',
       printQr: printer['printOptionCode'] ?? true,
     );
   }
@@ -45,7 +51,37 @@ class LabelPrintSettings {
   bool get supportsQr => width >= 225 && height >= 225;
 }
 
+enum OrderType {
+  shopin(Icons.home_outlined),
+  takeout(Icons.shopping_bag_outlined),
+  pickup(Icons.shopping_bag_outlined),
+  delivery(Icons.delivery_dining_sharp);
+
+  const OrderType(this.icon);
+  final IconData icon;
+}
+
+/// Adds an optional leading column beside the complete original header.
+class ProductLabelHeader extends StatelessWidget {
+  static const double symbolSize = 48;
+  static const double gap = 3;
+  final OrderType type;
+  final Widget content;
+  const ProductLabelHeader(this.type, this.content, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    if (type == OrderType.shopin) return content;
+    return Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+      Icon(type.icon, size: symbolSize, color: Colors.black),
+      const SizedBox(width: gap),
+      Expanded(child: content),
+    ]);
+  }
+}
+
 class ProductLabelData {
+  final OrderType orderType;
   final String name, number, options, index, time, orderId, shopName, qr;
   const ProductLabelData(
       {required this.name,
@@ -55,9 +91,11 @@ class ProductLabelData {
       required this.time,
       this.orderId = '',
       this.shopName = '',
+      this.orderType = OrderType.shopin,
       this.qr = ''});
 
   static const sample = ProductLabelData(
+      orderType: OrderType.takeout,
       name: '特製チーズハンバーグ弁当,特製チーズハンバーグ弁当',
       number: '12345',
       index: '12-3',
@@ -139,10 +177,12 @@ class ProductLabel extends StatelessWidget with ATempWidget {
       settings.nameSize * 1.15 * (settings.isNarrow ? 3 : 2);
   double get _numberHeight => settings.isNarrow ? settings.nameSize * 1.15 : 0;
   double get _optionHeight => math.max(0,
-      settings.height - 12 - _nameHeight - _numberHeight - 8 - _footerHeight);
+      settings.height - LabelPrintSettings.extraTopInset - (_showQr ? LabelPrintSettings.qrBottomInset + 1 + (settings.isNarrow ? 18 : 0) : 12) - _nameHeight - _numberHeight - 5 - _footerHeight);
+  double get _headerWidth => _contentWidth - (data.orderType == OrderType.shopin
+      ? 0 : ProductLabelHeader.symbolSize + ProductLabelHeader.gap);
   _LabelText get _name => _fit(
       data.name,
-      settings.isNarrow ? _contentWidth : _contentWidth * .68,
+      settings.isNarrow ? _headerWidth : _headerWidth * .68,
       _nameHeight,
       settings.nameSize,
       settings.nameSize - 4 * settings.fontScale,
@@ -163,7 +203,7 @@ class ProductLabel extends StatelessWidget with ATempWidget {
   @override
   Widget build(BuildContext context) {
     final numberWidth =
-        settings.isNarrow ? _contentWidth * .65 : _contentWidth * .32;
+        settings.isNarrow ? _headerWidth * .65 : _headerWidth * .32;
     final number = _fit(
         '# ${data.number}',
         numberWidth,
@@ -172,9 +212,10 @@ class ProductLabel extends StatelessWidget with ATempWidget {
         settings.nameSize - 4 * settings.fontScale,
         1,
         bold: true);
+    final numbered = FittedBox(fit: BoxFit.scaleDown, child: number.widget);
     final index = _fit(
         data.index,
-        settings.isNarrow ? _contentWidth * .35 : numberWidth,
+        settings.isNarrow ? _headerWidth * .35 : numberWidth,
         settings.nameSize * 1.15,
         settings.nameSize,
         settings.nameSize - 4 * settings.fontScale,
@@ -190,7 +231,7 @@ class ProductLabel extends StatelessWidget with ATempWidget {
                       flex: 65,
                       child: Align(
                           alignment: Alignment.centerRight,
-                          child: number.widget)),
+                          child: numbered)),
                   Expanded(
                       flex: 35,
                       child: Align(
@@ -209,7 +250,7 @@ class ProductLabel extends StatelessWidget with ATempWidget {
                       children: [
                         Align(
                             alignment: Alignment.centerRight,
-                            child: number.widget),
+                            child: numbered),
                         Align(
                             alignment: Alignment.centerRight,
                             child: index.widget),
@@ -227,19 +268,14 @@ class ProductLabel extends StatelessWidget with ATempWidget {
                     child: Transform.rotate(
                         angle: settings.rotate ? math.pi : 0,
                         child: Padding(
-                            padding: EdgeInsets.only(left:6, right: 6, top:1, bottom: settings.isNarrow ? 20:10),
+                            padding: EdgeInsets.only(left:6, right: 6, top: 1 + LabelPrintSettings.extraTopInset, bottom: _showQr ? LabelPrintSettings.qrBottomInset : (settings.isNarrow ? 20 : 10)),
                             child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   if (settings.isNarrow) const SizedBox(height:18),
-                                  header,
-                                  const SizedBox(
-                                      height: 8,
-                                      child: Center(
-                                          child: Divider(
-                                              height: 2,
-                                              thickness: 2,
-                                              color: Colors.black))),
+                                  ProductLabelHeader(data.orderType, header),
+                                  const Divider(height: 2, thickness: 2, color: Colors.black),
+                                  const SizedBox(height: 3),
                                   Expanded(
                                       child: SizedBox(
                                           width: double.infinity,
@@ -249,7 +285,10 @@ class ProductLabel extends StatelessWidget with ATempWidget {
                                               : const SizedBox.shrink())),
                                   SizedBox(
                                       height: _footerHeight,
-                                      child: Row(children: [
+                                      child: Row(
+                                        textDirection: settings.qrOnRight ? TextDirection.rtl : TextDirection.ltr,
+                                        crossAxisAlignment: CrossAxisAlignment.end,
+                                        children: [
                                         if (_showQr) ...[
                                           BarcodeWidget(
                                               width: _qrSize,

@@ -449,6 +449,7 @@ extension SystemSettingPageExtension on SystemSettingPageView {
                             _setLabelPrintSize(type, receipt, labelSize),
                             if (type != 10) LabelPrintControls(
                               printer: printerItem,
+                              onQrSideChanged: (value) => controller.updatePrinterInfo(type, receipt, labelQrSide: value),
                               onPresetChanged: (value) => controller.updatePrinterInfo(type, receipt, labelFontPreset: value),
                               buildSample: () => controller.printService.buildProductLabel(printerItem, ProductLabelData.sample),
                               onPrintSample: (sample) => controller.printLabelPreview(printerItem, sample),
