@@ -105,7 +105,7 @@ extension CashString on String {
     switch (this) {
       case '61':
         return '一円';
-      case '62`':
+      case '62':
         return '五円';
       case '63':
         return '十円';
@@ -132,7 +132,7 @@ extension CashString on String {
     switch (this) {
       case '61':
         return 1;
-      case '62`':
+      case '62':
         return 5;
       case '63':
         return 10;
