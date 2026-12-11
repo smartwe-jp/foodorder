@@ -66,11 +66,11 @@ class _OptionListWidgetState extends State<OptionListWidget> {
       if (_optionSelectMaxNum == 1 && addedOptions.isNotEmpty && isSelected) {
         // 如果是单选模式，且已经有选项被选中，则清除之前的选项
         //找到已选项的Option
-        final selectedOption  = _optionListInfo.firstWhere(
-              (option) => option['optionCode'] == addedOptions.first,
-          orElse: () => {},
+        final selectedIndex = _optionListInfo.indexWhere(
+          (option) => option['optionCode'] == addedOptions.first,
         );
-        if (selectedOption['optionCode'] != optionInfo['optionCode']) {
+        if (selectedIndex >= 0 && addedOptions.first != optionInfo['optionCode']) {
+          final selectedOption = _optionListInfo[selectedIndex];
           widget.onSelected(selectedOption['group'], selectedOption['optionCode'], selectedOption['mainTitle'], selectedOption['currentPrice'], false, false);
           //selectedOptions.clear();
           addedOptions.clear();
