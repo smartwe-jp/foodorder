@@ -41,6 +41,14 @@ void main() {
 
     final retry = service.getRetryCandidates().single;
     expect(retry.printerIp, '192.168.0.101');
+    final printers = [
+      {'type': 10, 'isOff': false, 'printIp': '192.168.0.3'},
+      {'type': 12, 'isOff': true, 'printIp': '192.168.0.101'},
+      {'type': 12, 'isOff': false, 'printIp': '192.168.0.168'},
+    ];
+    expect(retry.retryIp(printers), '192.168.0.168');
+    printers.last['isOff'] = true;
+    expect(retry.retryIp(printers), isNull);
     expect(retry.printData.single, [2]);
     expect(retry.printInfo['uuid'], drinks);
     expect(

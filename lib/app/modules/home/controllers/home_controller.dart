@@ -12,6 +12,7 @@ import 'package:foodorder/app/services/print_failed_service.dart';
 import 'package:foodorder/app/services/machine_runtime_service.dart';
 import 'package:flutter_printer_plus/flutter_printer_plus.dart' as printerPlus;
 import 'package:print_image_generate_tool/print_image_generate_tool.dart';
+import '../../../print_failed/print_failed_models.dart';
 import '../../../services/HomeServices.dart';
 
 class HomeController extends GetxController {
@@ -74,21 +75,28 @@ class HomeController extends GetxController {
       await service.pruneExpired();
       final records = service.getRetryCandidates();
       for (final record in records) {
-        if (record.printerIp.isEmpty) {
-          // await service.markFailed(record.uuid, error: 'printerIp empty');
-          continue;
-        }
-        final printerInfo = PrinterInfo(
-          ip: record.printerIp,
-          printerType: record.printerType,
-          printInfo: record.printInfo,
-        );
-        final printData = record.printData.map((e) => e.toList()).toList();
-        await printTask(printerInfo, printData);
+        await retryPrintRecord(record);
       }
     } finally {
       _retryingPrint = false;
     }
+  }
+
+  Future<void> retryPrintRecord(PrintRecord record, {bool manual = false}) async {
+    final ip = record.retryIp(_machineRuntime.printerList);
+    if (ip == null) {
+      if (manual) {
+        Get.snackbar('Error', 'No available printer found for retrying');
+      }
+      return;
+    }
+
+    final printer = PrinterInfo(
+      ip: ip,
+      printerType: record.printerType,
+      printInfo: record.printInfo,
+    );
+    await printTask(printer, record.printData);
   }
 
   Future requestPermission() async {
