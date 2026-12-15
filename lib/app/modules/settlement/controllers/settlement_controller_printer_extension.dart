@@ -1090,7 +1090,7 @@ class PrintService extends GetxService {
 
   String optionItem(String optionName, List optionValues) {
     //返回Option字符串组合 格式 optionName: optionDetail1, optionDetail2 x qty2;
-    return "$optionName: " +
+    return "$optionName" +
         optionValues.map((option) {
           final optionDetail = option["name"] ?? "";
           final optionQty = option["qty"] ?? 1;
