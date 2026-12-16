@@ -15,10 +15,45 @@ extension ReimburseOrderMonitoring on ReimburseOrderController {
     final amount = refundInfo['amount'];
     return <String, Object?>{
       'order_id': refundInfo['orderId'],
-      'refund_method': refundInfo['payChannel']?.toString().toLowerCase(),
+      'refund_method': refundInfo['payChannel'] == 'StoredValue'
+          ? 'stored_value'
+          : refundInfo['payChannel']?.toString().toLowerCase(),
       'amount': amount is num ? amount : num.tryParse(amount?.toString() ?? ''),
       ...data,
     };
+  }
+
+  Future<void> monitorWalletRefund(Future<void> Function() submit) async {
+    startRefundMonitoring();
+    monitorRefundStageStarted(
+      'refund_execute',
+      PaymentEventCode.refundExecuteStarted,
+      'Stored value refund started',
+    );
+    try {
+      await submit();
+    } catch (error) {
+      final failure = error is TimeoutException
+          ? PaymentFailureType.timeout
+          : PaymentFailureType.unknown;
+      monitorRefundStageFailed(
+        'refund_execute',
+        PaymentEventCode.refundExecuteFailed,
+        'Stored value refund could not be confirmed',
+        failureType: failure,
+        data: const {'requires_verification': true},
+      );
+      monitorRefundFlowFailed(
+          failedStage: 'refund_execute', failureType: failure);
+      rethrow;
+    }
+    // The wallet result is final before receipt printing begins.
+    monitorRefundStageSucceeded(
+      'refund_execute',
+      PaymentEventCode.refundExecuteSucceeded,
+      'Stored value refund confirmed',
+    );
+    monitorRefundFlowSucceeded(completionStage: 'refund_execute');
   }
 
   void startRefundMonitoring() {

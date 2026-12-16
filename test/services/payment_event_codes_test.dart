@@ -7,6 +7,7 @@ void main() {
     expect(paymentMethodName('2'), 'qr');
     expect(paymentMethodName('3'), 'credit_card');
     expect(paymentMethodName('10'), 'credit_card');
+    expect(paymentMethodName('11'), 'stored_value');
     expect(paymentMethodName('unsupported'), 'unknown');
   });
 

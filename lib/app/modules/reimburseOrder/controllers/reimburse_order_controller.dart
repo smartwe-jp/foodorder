@@ -195,6 +195,10 @@ class ReimburseOrderController extends GetxController with StateMixin {
 
   refoundOrder() async {
     if (_walletRefundInFlight) return;
+    if (refundInfo['payChannel'] == 'StoredValue') {
+      await refundWalletPay();
+      return;
+    }
     startRefundMonitoring();
     if (refundInfo.value["payChannel"] == "Edy") {
       monitorRefundStageFailed(
@@ -256,8 +260,6 @@ class ReimburseOrderController extends GetxController with StateMixin {
       }
 
       startOutPutMoney(refundInfo["amount"]);
-    } else if (refundInfo["payChannel"] == "StoredValue") {
-      await refundWalletPay();
     } else if (refundInfo["payChannel"] == "CreditCard") {
       showPosEasyLoading();
       refundCreditCard();
@@ -278,7 +280,7 @@ class ReimburseOrderController extends GetxController with StateMixin {
     showPosEasyLoading();
     try {
       try {
-        await _walletRefundService.refund(orderId);
+        await monitorWalletRefund(() => _walletRefundService.refund(orderId));
       } catch (error) {
         await EasyLoading.dismiss();
         if (isClosed) return;

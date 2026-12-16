@@ -219,7 +219,7 @@ class HomeController extends GetxController {
             'elapsedMs=${sendWatch.elapsedMilliseconds}');
         //2.本地发送完成 更新状态 success
         if (Get.isRegistered<PrintFailedService>() && uuid.isNotEmpty) {
-          await Get.find<PrintFailedService>().markSuccess(uuid);
+          await Get.find<PrintFailedService>().markSuccess(uuid, printerIp: printerInfo.ip);
         }
       } catch (e) {
         // handle/report failure for diagnostics
@@ -229,7 +229,7 @@ class HomeController extends GetxController {
         //存储 打印失败记录
         if (Get.isRegistered<PrintFailedService>()) {
           await Get.find<PrintFailedService>()
-              .markFailed(uuid, error: e.toString());
+              .markFailed(uuid, printerIp: printerInfo.ip, error: e.toString());
         }
       }
     }

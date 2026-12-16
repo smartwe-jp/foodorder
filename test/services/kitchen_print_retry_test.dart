@@ -47,6 +47,12 @@ void main() {
       {'type': 12, 'isOff': false, 'printIp': '192.168.0.168'},
     ];
     expect(retry.retryIp(printers), '192.168.0.168');
+    await service.markFailed(drinks, printerIp: retry.retryIp(printers));
+    expect(service.getRetryCandidates().single.printerIp, '192.168.0.168');
+    await service.markSuccess(drinks, printerIp: '192.168.0.169');
+    expect(service.records.firstWhere((r) => r.uuid == drinks).printerIp,
+        '192.168.0.169');
+    expect(service.getRetryCandidates(), isEmpty);
     printers.last['isOff'] = true;
     expect(retry.retryIp(printers), isNull);
     expect(retry.printData.single, [2]);

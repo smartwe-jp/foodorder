@@ -8,6 +8,7 @@ void main() {
       final sanitized = AppLogSanitizer.map({
         'machine_id': 'machine-1',
         'Authorization': 'Bearer private-token',
+        'storedValueConsumeCode': 'wallet-secret',
         'nested': {
           'password': '123456',
           'status_code': 500,
@@ -16,6 +17,7 @@ void main() {
 
       expect(sanitized['machine_id'], 'machine-1');
       expect(sanitized['Authorization'], '[REDACTED]');
+      expect(sanitized['storedValueConsumeCode'], '[REDACTED]');
       expect(
         (sanitized['nested'] as Map<String, Object?>)['password'],
         '[REDACTED]',

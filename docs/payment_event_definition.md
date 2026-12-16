@@ -83,6 +83,12 @@
 `POS_CONNECT_*` 和 `PAYMENT_REPORT_*`。这些事件仍会携带
 `payment_method: qr`，因此可以与信用卡触发的 POS 流程区分。
 
+### 储值支付
+
+支付方式代码 `11` 对应 `stored_value`。每次有效扫码产生 `STORED_VALUE_PAYMENT_STARTED`，随后记录 `STORED_VALUE_PAYMENT_SUCCEEDED` 或 `STORED_VALUE_PAYMENT_FAILED`。重扫沿用原交易的 `flow_id`，交易成功仍以订单完成为准。事件不包含消费码。
+
+钱包退款使用 `refund_method=stored_value` 和现有的 `REFUND_EXECUTE_*`、`REFUND_FLOW_*`。退款未获确认时，执行事件标记 `requires_verification=true`，需要核对实际到账情况。退款成功后打印异常不改变退款结果。
+
 ### POS、信用卡和电子支付
 
 - `POS_CONNECT_STARTED`

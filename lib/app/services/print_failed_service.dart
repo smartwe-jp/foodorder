@@ -130,24 +130,26 @@ class PrintFailedService extends GetxService {
     _refresh();
   }
 
-  Future<void> markSuccess(String uuid) async {
+  Future<void> markSuccess(String uuid, {String? printerIp}) async {
     final record = _box.get(uuid);
     if (record == null) return;
     logI('Marking print record $uuid as success.');
     record.updatedAt = DateTime.now().millisecondsSinceEpoch;
+    record.printerIp = printerIp ?? record.printerIp;
     record.status = 'success';
     await _box.put(uuid, record);
     RemotePrintMonitoringEvents.stateChanged(record);
     _refresh();
   }
 
-  Future<void> markFailed(String uuid, {String? error}) async {
+  Future<void> markFailed(String uuid, {String? printerIp, String? error}) async {
     final record = _box.get(uuid);
     if (record == null) return;
     logI(
         'Marking print record $uuid as failed. retryCount=${record.retryCount + 1}');
     record.updatedAt = DateTime.now().millisecondsSinceEpoch;
     record.retryCount = record.retryCount + 1;
+    record.printerIp = printerIp ?? record.printerIp;
     record.status = 'failed';
     if (error != null) {
       record.lastError = error;

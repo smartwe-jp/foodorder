@@ -348,7 +348,7 @@ class AppLogEntry {
 
 class AppLogSanitizer {
   static final RegExp _sensitiveKey = RegExp(
-    r'(authorization|access[_-]?token|refresh[_-]?token|password|secret|api[_-]?key|card[_-]?number|cvv|qr[_-]?code|customer[_-]?(phone|email))',
+    r'(authorization|access[_-]?token|refresh[_-]?token|password|secret|api[_-]?key|card[_-]?number|cvv|qr[_-]?code|stored[_-]?value[_-]?consume[_-]?code|customer[_-]?(phone|email))',
     caseSensitive: false,
   );
   static final RegExp _bearerToken = RegExp(
@@ -356,7 +356,7 @@ class AppLogSanitizer {
     caseSensitive: false,
   );
   static final RegExp _inlineSecret = RegExp(
-    r'((?:authorization|token|password|secret|api[_-]?key)\s*[:=]\s*)[^,\s}\]]+',
+    r'((?:authorization|token|password|secret|stored[_-]?value[_-]?consume[_-]?code|api[_-]?key)\s*[:=]\s*)[^,\s}\]]+',
     caseSensitive: false,
   );
 

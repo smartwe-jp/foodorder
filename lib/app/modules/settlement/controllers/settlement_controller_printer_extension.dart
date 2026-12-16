@@ -224,6 +224,7 @@ class PrintService extends GetxService {
   void printData(Map data,
       {bool fromSSE = true,
       String? source,
+      String? flowId,
       String orderId = "",
       shopName = ""}) async {
     logI("---printData---: ${data}");
@@ -238,6 +239,7 @@ class PrintService extends GetxService {
     _sendToDisplayPanel(data);
     //获取UUID 如果不存在怎本地生成
     data['uuid'] = uuid;
+    if (flowId != null) data['printFlowId'] = flowId;
     data['printSource'] = source ?? (fromSSE ? 'sse_order' : 'checkout_direct');
     if (orderId.isNotEmpty) {
       data['orderId'] = orderId;

@@ -241,8 +241,17 @@ class SettlementController extends GetxController with StateMixin {
         machineInfo.paymentMethod == "9" ||
         machineInfo.paymentMethod == "10") {
       //1链接socker 2 请求接口获得支付数据发送给pos机 3监听
-      showEasyLoading();
-      await checkpayconnectSocker();
+      if (machineInfo.pos_ip.isNotEmpty && machineInfo.pos_port.isNotEmpty) {
+        showEasyLoading();
+        payConnectSocket();
+      } else {
+        _paymentWarning(
+          PaymentEventCode.posConnectFailed,
+          'POS connection settings are missing',
+          failureType: PaymentFailureType.deviceUnavailable,
+          data: const {'stage': 'pos_configuration', 'reason': 'missing_ip_or_port'},
+        );
+      }
     }
     _getSystemSettingInfo();
     requestLatestCheckoutInfo();
@@ -366,6 +375,13 @@ class SettlementController extends GetxController with StateMixin {
     final code = scanQrCodeController.text.trim();
     if (machineInfo.machineCode.isEmpty || code.isEmpty || orderId.value.isEmpty) return;
     _storedValueInFlight = true;
+    final attempt = <String, Object?>{'attempt': ++_qrPaymentAttempt};
+    _paymentStageStarted(
+      'stored_value_payment',
+      PaymentEventCode.storedValueStarted,
+      'Stored value payment started',
+      data: attempt,
+    );
     paymentTimer?.cancel();
     showEasyLoadingScan();
     try {
@@ -384,12 +400,39 @@ class SettlementController extends GetxController with StateMixin {
       final data = response['data'];
       if (response['code'] == 200 && data is Map && data['result'] == true) {
         _storedValuePaid = true;
+        _paymentStageSucceeded(
+          'stored_value_payment',
+          PaymentEventCode.storedValueSucceeded,
+          'Stored value payment succeeded',
+          data: attempt,
+        );
         doPrintOrderMenu(machineInfo.receiptPrintType);
       } else {
+        _paymentStageFailed(
+          'stored_value_payment',
+          PaymentEventCode.storedValueFailed,
+          'Stored value payment was not accepted',
+          failureType: PaymentFailureType.backendRejected,
+          data: attempt,
+        );
         await _showScanCodeNoOpenDialog(3, _storedValueError(response));
       }
     } catch (error) {
       if (isClosed) return;
+      // Only record request failures while the attempt is still open.
+      if (_paymentEventState.stageStartedAt.containsKey('stored_value_payment')) {
+        _paymentStageFailed(
+          'stored_value_payment',
+          PaymentEventCode.storedValueFailed,
+          'Stored value payment could not be confirmed',
+          failureType: error is TimeoutException
+              ? PaymentFailureType.timeout
+              : error is DioException
+                  ? PaymentFailureType.network
+                  : PaymentFailureType.invalidResponse,
+          data: attempt,
+        );
+      }
       String message = '';
       if (error is DioException && error.response?.data != null) {
         try {
@@ -827,7 +870,21 @@ class SettlementController extends GetxController with StateMixin {
 
   Future<bool> _stopDisabledPosPayment() async {
     if (machineInfo.allowPos) return false;
-    logger.info('POS payment blocked: local POS switch is disabled');
+    if (machineInfo.paymentMethod == '2') {
+      // The QR page stays open for another attempt.
+      _paymentStageFailed(
+        'qr_payment',
+        PaymentEventCode.qrPaymentFailed,
+        'QR payment requires a disabled POS terminal',
+        failureType: PaymentFailureType.deviceUnavailable,
+        data: <String, Object?>{'attempt': _qrPaymentAttempt},
+      );
+    } else {
+      _paymentFlowFailed(
+        failedStage: 'pos_configuration',
+        failureType: PaymentFailureType.deviceUnavailable,
+      );
+    }
     await _showScanCodeNoOpenDialog(
       3,
       'settlement_pos_disabled'.tr,
@@ -1537,8 +1594,13 @@ class SettlementController extends GetxController with StateMixin {
           },
         );
         if (response['data']["printInfo"] != null) {
-            printService.printData(response['data']["printInfo"], 
-            orderId: response['data']['order'] ?? "", fromSSE: false, shopName: response['data']['shopName'] ?? "");
+            printService.printData(
+              response['data']['printInfo'],
+              orderId: response['data']['order'] ?? '',
+              fromSSE: false,
+              flowId: paymentFlowId,
+              shopName: response['data']['shopName'] ?? '',
+            );
             saveService.addPrintJob(response['data']);
           }
           if(response['data']["orderType"] == 1 && machineInfo.isPrintReceipt == "1"){
@@ -2255,12 +2317,9 @@ class SettlementController extends GetxController with StateMixin {
                 'denomination_data': putCurrencyString.trim(),
                 'expected_amount': expectedAmount,
                 'actual_amount': totalAmount,
-                'will_report_raw_data': true,
+                'will_report_raw_data': false,
               },
             );
-            getPutMoneyCurrency.value = putCurrencyString;
-            reportPutMoneyCurrency();
-            getputMoneyString.value = false;
           }
         } else if (canReport) {
           _paymentWarning(
@@ -2274,12 +2333,9 @@ class SettlementController extends GetxController with StateMixin {
               'denomination_data': putCurrencyString.trim(),
               'expected_amount': int.tryParse(getPutMoney.value),
               'data_length': putCurrencyString.trim().length,
-              'will_report_raw_data': true,
+              'will_report_raw_data': false,
             },
           );
-          getPutMoneyCurrency.value = putCurrencyString;
-          reportPutMoneyCurrency();
-          getputMoneyString.value = false;
         }
       }
     putMonyNum.value++;
@@ -2356,24 +2412,28 @@ class SettlementController extends GetxController with StateMixin {
       //后期优化，上报失败存储本地，下次再上报。
       logger.info('reportPutMoneyCurrency error:${e.toString()}');
       debugPrint("----上报订单失败----");
+      // Parsing the response for telemetry must not trigger another POST.
+      final responseError = e is _PaymentReportRejectedException || e is FormatException;
+      final willRetry = retry && !responseError;
+      if (responseError) isReportCash.value = false;
       _paymentStageFailed(
         'cash_payment_report',
         PaymentEventCode.paymentReportFailed,
-        retry
+        willRetry
             ? 'Cash payment result report attempt failed'
-            : 'Cash payment result report failed after retry',
+            : 'Cash payment result report failed',
         failureType: e is _PaymentReportRejectedException
             ? PaymentFailureType.backendRejected
             : e is FormatException
                 ? PaymentFailureType.invalidResponse
                 : PaymentFailureType.network,
-        critical: !retry,
+        critical: !willRetry,
         error: e,
         stackTrace: stackTrace,
         data: <String, Object?>{
           'attempt': reportAttempt,
           'operation': operation,
-          'will_retry': retry,
+          'will_retry': willRetry,
           if (e is _PaymentReportRejectedException) 'response_code': e.code,
         },
       );
@@ -2385,7 +2445,7 @@ class SettlementController extends GetxController with StateMixin {
         // });
         //发送邮件计划
       }
-      if (retry) {
+      if (willRetry) {
         isReportCash.value = false;
         reportPutMoneyCurrency(retry: false);
       }

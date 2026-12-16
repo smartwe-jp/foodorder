@@ -86,6 +86,10 @@ abstract final class PaymentEventCode {
   static const String cashReimburseNotifyFailed =
       'CASH_REIMBURSE_NOTIFY_FAILED';
 
+  static const String storedValueStarted = 'STORED_VALUE_PAYMENT_STARTED';
+  static const String storedValueSucceeded = 'STORED_VALUE_PAYMENT_SUCCEEDED';
+  static const String storedValueFailed = 'STORED_VALUE_PAYMENT_FAILED';
+
   static const String qrPaymentStarted = 'QR_PAYMENT_STARTED';
   static const String qrPaymentSucceeded = 'QR_PAYMENT_SUCCEEDED';
   static const String qrPaymentFailed = 'QR_PAYMENT_FAILED';
@@ -153,6 +157,8 @@ String paymentMethodName(String paymentMethodCode) {
     case '9':
     case '10':
       return 'credit_card';
+    case '11':
+      return 'stored_value';
     default:
       return 'unknown';
   }
