@@ -6,7 +6,17 @@ typedef KioskTapBuilder = Widget Function(
   Widget child,
 );
 
-class KioskTap extends StatefulWidget {
+class KioskTapSettings extends InheritedNotifier<ValueNotifier<bool>> {
+  const KioskTapSettings({
+    super.key,
+    required ValueNotifier<bool> quickTapEnabled,
+    required super.child,
+  }) : super(notifier: quickTapEnabled);
+}
+
+class KioskTap extends StatelessWidget {
+  /// Overrides the device setting for this control.
+  final bool? quickTapEnabled;
   final Widget child;
   final VoidCallback? onTap;
   final bool enabled;
@@ -23,6 +33,7 @@ class KioskTap extends StatefulWidget {
     Key? key,
     required this.child,
     this.onTap,
+    this.quickTapEnabled,
     this.enabled = true,
     this.behavior = HitTestBehavior.opaque,
     this.touchPadding = EdgeInsets.zero,
@@ -35,10 +46,30 @@ class KioskTap extends StatefulWidget {
   }) : super(key: key);
 
   @override
-  State<KioskTap> createState() => _KioskTapState();
+  Widget build(BuildContext context) {
+    final quick = quickTapEnabled ??
+        context
+            .dependOnInheritedWidgetOfExactType<KioskTapSettings>()
+            ?.notifier
+            ?.value ??
+        true;
+    return _KioskTapControl(key: ValueKey(quick), config: this, quick: quick);
+  }
 }
 
-class _KioskTapState extends State<KioskTap> {
+class _KioskTapControl extends StatefulWidget {
+  const _KioskTapControl(
+      {required super.key, required this.config, required this.quick});
+
+  final KioskTap config;
+  final bool quick;
+
+  @override
+  State<_KioskTapControl> createState() => _KioskTapState();
+}
+
+class _KioskTapState extends State<_KioskTapControl> {
+  KioskTap get config => widget.config;
   int? _activePointer;
   Offset? _downPosition;
   DateTime? _downTime;
@@ -48,7 +79,7 @@ class _KioskTapState extends State<KioskTap> {
   void _setPressed(bool value) {
     if (_pressed == value) return;
     setState(() => _pressed = value);
-    widget.onPressedChanged?.call(value);
+    config.onPressedChanged?.call(value);
   }
 
   bool _containsGlobalPosition(Offset globalPosition, {double inflate = 0}) {
@@ -64,11 +95,17 @@ class _KioskTapState extends State<KioskTap> {
     final now = DateTime.now();
     final lastTapTime = _lastTapTime;
     if (lastTapTime == null) return true;
-    return now.difference(lastTapTime) >= widget.debounceDuration;
+    return now.difference(lastTapTime) >= config.debounceDuration;
+  }
+
+  void _triggerTap() {
+    if (!config.enabled || config.onTap == null || !_canTriggerTap()) return;
+    _lastTapTime = DateTime.now();
+    config.onTap?.call();
   }
 
   void _handlePointerDown(PointerDownEvent event) {
-    if (!widget.enabled || widget.onTap == null || _activePointer != null) {
+    if (!config.enabled || config.onTap == null || _activePointer != null) {
       return;
     }
 
@@ -85,10 +122,10 @@ class _KioskTapState extends State<KioskTap> {
     if (downPosition == null) return;
 
     final movedTooFar =
-        (event.position - downPosition).distance > widget.moveTolerance;
+        (event.position - downPosition).distance > config.moveTolerance;
     final stillNearButton = _containsGlobalPosition(
       event.position,
-      inflate: widget.releaseTolerance,
+      inflate: config.releaseTolerance,
     );
 
     _setPressed(!movedTooFar || stillNearButton);
@@ -106,8 +143,8 @@ class _KioskTapState extends State<KioskTap> {
     _downTime = null;
     _setPressed(false);
 
-    if (!widget.enabled ||
-        widget.onTap == null ||
+    if (!config.enabled ||
+        config.onTap == null ||
         downPosition == null ||
         downTime == null ||
         !wasPressed) {
@@ -118,14 +155,12 @@ class _KioskTapState extends State<KioskTap> {
     final distance = (event.position - downPosition).distance;
     final releasedNearButton = _containsGlobalPosition(
       event.position,
-      inflate: widget.releaseTolerance,
+      inflate: config.releaseTolerance,
     );
 
-    if (duration <= widget.maxTapDuration &&
-        (distance <= widget.moveTolerance || releasedNearButton) &&
-        _canTriggerTap()) {
-      _lastTapTime = DateTime.now();
-      widget.onTap?.call();
+    if (duration <= config.maxTapDuration &&
+        (distance <= config.moveTolerance || releasedNearButton)) {
+      _triggerTap();
     }
   }
 
@@ -139,20 +174,30 @@ class _KioskTapState extends State<KioskTap> {
 
   @override
   Widget build(BuildContext context) {
-    final content = widget.builder == null
-        ? widget.child
-        : widget.builder!(context, _pressed, widget.child);
+    final content = config.builder == null
+        ? config.child
+        : config.builder!(context, _pressed, config.child);
+
+    final padded = Padding(padding: config.touchPadding, child: content);
+    if (!widget.quick) {
+      final enabled = config.enabled && config.onTap != null;
+      return GestureDetector(
+        behavior: config.behavior,
+        onTapDown: enabled ? (_) => _setPressed(true) : null,
+        onTapCancel: enabled ? () => _setPressed(false) : null,
+        onTapUp: enabled ? (_) => _setPressed(false) : null,
+        onTap: enabled ? _triggerTap : null,
+        child: padded,
+      );
+    }
 
     return Listener(
-      behavior: widget.behavior,
+      behavior: config.behavior,
       onPointerDown: _handlePointerDown,
       onPointerMove: _handlePointerMove,
       onPointerUp: _handlePointerUp,
       onPointerCancel: _handlePointerCancel,
-      child: Padding(
-        padding: widget.touchPadding,
-        child: content,
-      ),
+      child: padded,
     );
   }
 }

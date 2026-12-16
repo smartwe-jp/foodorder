@@ -3,7 +3,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:foodorder/app/modules/settlement/controllers/settlement_controller_ui_extension.dart';
+import 'package:foodorder/app/services/CustomLogerHandler.dart';
 import 'package:foodorder/app/widget/KioskTap.dart';
+import 'stored_value_payment_guide.dart';
 import 'package:foodorder/app/widget/PressScaleButton.dart';
 
 import 'package:get/get.dart';
@@ -20,7 +22,10 @@ class SettlementView extends GetView {
   final SettlementController controller = Get.find<SettlementController>();
   SettlementView({Key? key}) : super(key: key);
 
-
+  String get qrCodeImage {
+    if (controller.machineInfo.machineModelCode == "SWFX") return GImage.getImageString("imgpublic", "settlement_top_lead_qr_fx");
+    return GImage.getImageString("imgpublic", "settlement_top_lead_qr");
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -116,7 +121,7 @@ class SettlementView extends GetView {
                             ),
                           ],
                         ),
-                      if (controller.machineInfo.paymentMethod  == "2")
+                      if (controller.machineInfo.paymentMethod == "2" || controller.machineInfo.paymentMethod == "11")
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.center,
@@ -131,7 +136,8 @@ class SettlementView extends GetView {
                             SizedBox(
                               width: ScreenAdapter.width(15),
                             ),
-                            Text("settlement_top_title_qr".tr,
+                            Text((controller.machineInfo.paymentMethod == "11"
+                                ? 'settlement_stored_value' : 'settlement_top_title_qr').tr,
                               style: TextStyle(
                                 fontFamily: GFont.getFontFamily(),
                                 //color: ColorsUtil.hexToColor("#FFFFFF"),
@@ -426,6 +432,8 @@ class SettlementView extends GetView {
                       fadeInDuration: Duration(milliseconds: 100),
                     ),
                   ),
+                if (controller.machineInfo.paymentMethod == "11")
+                  const Expanded(child: StoredValuePaymentGuide()),
                 if (controller.machineInfo.paymentMethod == "2")
                   Container(
                     //height: ScreenAdapter.height(940),
@@ -433,7 +441,7 @@ class SettlementView extends GetView {
                       children: [
                         FadeInImage(
                           placeholder: AssetImage('assets/images/public/placeholder.png'), // 本地assets中的占位符图像
-                          image: AssetImage(GImage.getImageString("imgpublic", "settlement_top_lead_qr")),
+                          image: AssetImage(qrCodeImage),
                           width: ScreenAdapter.width(1060),
                           fit: BoxFit.fitHeight,
                           // [占位符] 的淡出动画时间
@@ -453,7 +461,8 @@ class SettlementView extends GetView {
                                   runSpacing: ScreenAdapter.height(5),
                                   alignment: WrapAlignment.center,
                                   children: [
-                                    if (controller.machineInfo.showPayPay == true)
+                                    if (controller.machineInfo.showPayPay &&
+                                        controller.machineInfo.isAllowPos == "1")
                                       Container(
                                         height: ScreenAdapter.height(130),
                                         padding: EdgeInsets.only(
@@ -1252,8 +1261,9 @@ class SettlementView extends GetView {
                                     controller.cashPayCheck();
                                   } else {
                                     //交易未正常结束
-                                    debugPrint("交易未正常结束");
-                                    controller.resetToHome();
+                                    logger.info("---交易未正常结束---");
+                                    //controller.resetToHome();
+                                    return;
                                   }
                                 },
                                 child: Text(
@@ -1276,7 +1286,8 @@ class SettlementView extends GetView {
                       ],
                     ),
                   ),
-                if (controller.machineInfo.paymentMethod == "2" ||
+                if (controller.machineInfo.paymentMethod == "11" ||
+                    controller.machineInfo.paymentMethod == "2" ||
                     controller.machineInfo.paymentMethod == "3" ||
                     controller.machineInfo.paymentMethod == "4" ||
                     controller.machineInfo.paymentMethod == "5" ||

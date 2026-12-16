@@ -76,6 +76,11 @@ const Map<String, String> en_US = {
         "show_please_select_error":"Please complete your order.",
 
         "settlement_top_title_cash":"Cash",
+        'settlement_stored_value': 'Membership Card',
+        'settlement_stored_value_scan': 'Show your membership card payment code',
+        'settlement_stored_value_scan_hint': 'Hold your payment code over the machine scanner',
+        'settlement_stored_value_open': 'Open membership card',
+        'settlement_stored_value_open_hint': 'Scan with your phone to check your balance or top up',
         "settlement_top_title_qr":"Code Payment",
         "settlement_top_title_card":"Credit Card",
         "settlement_top_title_wallet":"E-Wallet",
@@ -216,6 +221,7 @@ const Map<String, String> en_US = {
         "pos_notwork_tips":"We are very sorry, the POS machine is not responding. Please contact the staff for assistance. Thank you.",
 
         "settlement_posnosetting_error":"POS machine is not set. Please contact the staff. Thank you!",
+        "settlement_pos_disabled":"POS payments are disabled. Please choose another payment method.",
         "pos_check_title": "POS machine status check",
         "pos_checking": "Checking POS machine status, please confirm whether the POS machine status is normal. If the POS machine is abnormal, the check process will automatically end after 2 minutes.",
         "pos_check_success": "POS machine status is normal.",
@@ -248,6 +254,9 @@ const Map<String, String> en_US = {
   "spicy_step_checkout":"Checkout",
   "spicy_step_pay":"Pay",
   "spicy_weigh_title":"Please weigh your bowl",
+  'spicy_weigh_remove_tongs': 'Please remove the tongs from the bowl first',
+  'spicy_weigh_step_prepare': 'Prepare',
+  'spicy_weigh_weight_label': 'Weight',
   "spicy_weigh_subtitle":"Place the bowl on the scale",
   "spicy_weigh_unit_price":"Unit price",
   "spicy_weigh_remeasure":"Weigh again",
@@ -300,4 +309,6 @@ const Map<String, String> en_US = {
   "menu_discount_applied":"Discount applied ¥@amount",
   "menu_discount_minus":"Discount -¥@amount",
   "menu_discount_invalid":"Discount amount is invalid. Please select another discount",
+  "checkout_scan_not_found": "Item not found. Please scan again.",
+  "checkout_scan_query_failed": "Scan failed. Please scan again.",
 };

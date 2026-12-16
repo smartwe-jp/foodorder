@@ -29,6 +29,7 @@ const servicePath = {
   'webBootOrder': base_url + 'pad/web/boot/v4/order', //提交订单请求地址
   'webBootCalculateOrder': base_url + 'pad/web/boot/v3/calculate/order', //自助收银提交订单请求地址
   'webBootToPay': base_url + 'pad/web/boot/toPay', //支付提交请求地址
+  'webBootStoredValue': base_url + 'pad/web/boot/toPay/storedValue',
   'webBootToPayv2': base_url + 'pad/web/boot/toPay/v2', //支付提交请求地址
   'webBootPosPayReport': base_url + 'pad/web/boot/pos/pay/report', //支付提交请求地址
   //'webBootToPayV2': base_url + 'pad/web/boot/v2/toPay', //支付提交请求地址 新 增加交易失败退出扫码情况
@@ -90,6 +91,7 @@ const servicePath = {
       base_url + 'pad/web/boot/reimburse/query', //通过领収书注文番号开始查询
   'webBootReimburseExecute':
       base_url + 'pad/web/boot/reimburse/execute', //扫码支付的退款开始执行
+  'webBootWalletRefund': base_url + 'web/boot/walletRefund/',
   'webBootReimburseNotify': base_url + 'pad/web/boot/reimburse/notify', //退款执行通知
 
   //领收书相关

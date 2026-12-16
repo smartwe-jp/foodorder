@@ -78,6 +78,11 @@ const Map<String, String> ja_JP = {
         "show_please_select_error":"メニューをお選びください",
 
         "settlement_top_title_cash":"現金",
+        'settlement_stored_value': '会員カード',
+        'settlement_stored_value_scan': '会員カードの支払いコードをご提示ください',
+        'settlement_stored_value_scan_hint': '支払いコードを本機の読取口にかざしてください',
+        'settlement_stored_value_open': '会員カードを開く',
+        'settlement_stored_value_open_hint': 'スマートフォンで読み取り、残高確認・チャージができます',
         "settlement_top_title_qr":"バーコード決済",
         "settlement_top_title_card":"クレジットカード",
         "settlement_top_title_wallet":"電子マネー",
@@ -214,6 +219,7 @@ const Map<String, String> ja_JP = {
         "pos_notwork_tips":"申し訳ございません。POS端末が応答しません。店員に対応を依頼してください。ありがとうございます。",
 
         "settlement_posnosetting_error":"POS端末が設定されていません。スタッフに連絡してください。ありがとうございます！",
+        "settlement_pos_disabled":"POS端末でのお支払いは無効になっています。別のお支払い方法を選択してください。",
         "pos_check_title": "POS端末の状態チェック",
         "pos_checking": "POS端末の状態を確認中です。POS端末の状態が正常かどうかをご確認ください。POS端末に異常がある場合、チェックプロセスは2分後に自動的に終了します。",
         "pos_check_success": "POS端末の状態は正常です。",
@@ -246,6 +252,9 @@ const Map<String, String> ja_JP = {
   "spicy_step_checkout":"お会計",
   "spicy_step_pay":"支払い",
   "spicy_weigh_title":"ボウルを計量してください",
+  'spicy_weigh_remove_tongs': '先にトングをボウルから取り出してください',
+  'spicy_weigh_step_prepare': '準備',
+  'spicy_weigh_weight_label': '重さ',
   "spicy_weigh_subtitle":"ボウルを計量台にのせてください",
   "spicy_weigh_unit_price":"単価",
   "spicy_weigh_remeasure":"再計量する",
@@ -298,4 +307,6 @@ const Map<String, String> ja_JP = {
   "menu_discount_applied":"割引適用 ¥@amount",
   "menu_discount_minus":"割引 -¥@amount",
   "menu_discount_invalid":"割引金額が合いません。割引を選び直してください",
+  "checkout_scan_not_found": "該当する商品がありません。もう一度スキャンしてください",
+  "checkout_scan_query_failed": "スキャンに失敗しました。もう一度スキャンしてください",
 };

@@ -74,7 +74,12 @@ const Map<String, String> vi_VN = {
   'show_server_error': 'Lỗi hệ thống. Vui lòng thử lại sau.',
   'show_please_select_error': 'Vui lòng chọn món.',
   'settlement_top_title_cash': 'Tiền mặt',
-  'settlement_top_title_qr': 'Thanh toán mã QR',
+  'settlement_stored_value': 'Thẻ thành viên',
+        'settlement_stored_value_scan': 'Vui lòng hiển thị mã thanh toán thẻ thành viên',
+        'settlement_stored_value_scan_hint': 'Đưa mã thanh toán đến đầu quét của máy',
+        'settlement_stored_value_open': 'Mở thẻ thành viên',
+        'settlement_stored_value_open_hint': 'Quét bằng điện thoại để xem số dư hoặc nạp tiền',
+        'settlement_top_title_qr': 'Thanh toán mã QR',
   'settlement_top_title_card': 'Thẻ tín dụng',
   'settlement_top_title_wallet': 'Ví điện tử',
   'settlement_top_title_nfc': 'Thanh toán chạm',
@@ -211,6 +216,8 @@ const Map<String, String> vi_VN = {
       'Rất tiếc, dịch vụ tạm thời không khả dụng do sự cố mạng. Vui lòng liên hệ nhân viên hoặc hủy giao dịch.',
   'pos_notwork_tips':
       'Thiết bị POS không phản hồi. Vui lòng liên hệ nhân viên.',
+  'settlement_pos_disabled':
+      'Thanh toán qua POS đã bị tắt. Vui lòng chọn phương thức thanh toán khác.',
   'settlement_posnosetting_error':
       'Thiết bị POS chưa được cài đặt. Vui lòng liên hệ nhân viên.',
   'pos_check_title': 'Kiểm tra trạng thái thiết bị POS',
@@ -246,6 +253,9 @@ const Map<String, String> vi_VN = {
   'spicy_step_checkout': 'Xác nhận',
   'spicy_step_pay': 'Thanh toán',
   'spicy_weigh_title': 'Vui lòng cân tô của bạn',
+  'spicy_weigh_remove_tongs': 'Vui lòng lấy kẹp gắp ra khỏi tô trước',
+  'spicy_weigh_step_prepare': 'Chuẩn bị',
+  'spicy_weigh_weight_label': 'Trọng lượng',
   'spicy_weigh_subtitle': 'Đặt tô lên cân',
   'spicy_weigh_unit_price': 'Đơn giá',
   'spicy_weigh_remeasure': 'Cân lại',
@@ -298,4 +308,6 @@ const Map<String, String> vi_VN = {
   'menu_discount_applied': 'Đã áp dụng giảm giá ¥@amount',
   'menu_discount_minus': 'Giảm giá -¥@amount',
   'menu_discount_invalid': 'Mức giảm giá không hợp lệ. Vui lòng chọn mã khác',
+  "checkout_scan_not_found": "Không tìm thấy sản phẩm. Vui lòng quét lại.",
+  "checkout_scan_query_failed": "Quét thất bại. Vui lòng quét lại.",
 };

@@ -371,7 +371,8 @@ class SelectPaymentPage extends StatelessWidget {
                                       ),
                                     ),
                                   ),
-                                if(machineInfo.showAlipay || machineInfo.showWechat || machineInfo.showPayPay||
+                                if(machineInfo.showAlipay || machineInfo.showWechat ||
+                                    (machineInfo.showPayPay && machineInfo.isAllowPos == "1") ||
                                     machineInfo.showAuPay || machineInfo.showDPay || machineInfo.showRPay || machineInfo.showMPay)
 
                                   KioskTap(
@@ -426,9 +427,8 @@ class SelectPaymentPage extends StatelessWidget {
                                                     alignment:
                                                     WrapAlignment.center,
                                                     children: [
-                                                      if (machineInfo
-                                                          .showPayPay ==
-                                                          true)
+                                                      if (machineInfo.showPayPay &&
+                                                          machineInfo.isAllowPos == "1")
                                                         Container(
                                                           height:
                                                           ScreenAdapter
@@ -1131,6 +1131,39 @@ class SelectPaymentPage extends StatelessWidget {
                                 ),*/
                                 ],
                               ),
+                            if (machineInfo.showStoredValue)
+                              Padding(
+                                padding: EdgeInsets.only(top: ScreenAdapter.height(30)),
+                                child: Center(
+                                  child: KioskTap(
+                                    onTap: () {
+                                      machineInfo.paymentMethod = '11';
+                                      onConfrimClick();
+                                    },
+                                    child: Container(
+                                      width: ScreenAdapter.width(870),
+                                      height: ScreenAdapter.height(180),
+                                      padding: EdgeInsets.symmetric(
+                                          horizontal: ScreenAdapter.width(25),
+                                          vertical: ScreenAdapter.height(20)),
+                                      decoration: BoxDecoration(
+                                        color: ColorsUtil.hexToColor('#F3F3F3'),
+                                        border: Border.all(color: ColorsUtil.hexToColor('#9e9e9e'), width: 2),
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
+                                      child: Row(
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        children: [
+                                          Icon(Icons.account_balance_wallet_outlined, size: ScreenAdapter.fontSize(44)),
+                                          SizedBox(width: ScreenAdapter.width(20)),
+                                          Text('settlement_stored_value'.tr,
+                                            style: TextStyle(fontFamily: GFont.getFontFamily(), fontSize: ScreenAdapter.fontSize(34), fontWeight: FontWeight.w600)),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
                             if (machineInfo.isAllowPos == "1" &&
                                 (machineInfo.showPosEdy == true ||
                                     machineInfo.showPosiD == true ||
@@ -1813,7 +1846,7 @@ class SelectPaymentPage extends StatelessWidget {
 
                                   //if (!controller.taxSystem)
                                     Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      mainAxisAlignment: MainAxisAlignment.start,
                                       crossAxisAlignment: CrossAxisAlignment.center,
                                       children: [
                                         //taxin
@@ -1827,6 +1860,7 @@ class SelectPaymentPage extends StatelessWidget {
                                               fontSize: 34),
                                         ),
                                         //showPrice
+                                        const Spacer(),
                                         Container(
 
                                           child: RichText(
@@ -1853,21 +1887,26 @@ class SelectPaymentPage extends StatelessWidget {
                                                           Gcolor.priceColor),
                                                     ),
                                                   ),
-                                                  if (controller.taxSystem)
-                                                    TextSpan(
-                                                      text: "（${ "show_price_front".tr}）",
-                                                      style: TextStyle(
-                                                        fontSize: 24,
-                                                        fontFamily: GFont.getFontFamily(),
-                                                        fontWeight: FontWeight.w600,
-                                                        color: ColorsUtil.hexToColor(Gcolor.priceColor),
-                                                        textBaseline: TextBaseline.alphabetic,
-                                                      ),
-                                                    ),
+
 
                                                 ]),
                                           ),
                                         ),
+                                        if (controller.taxSystem)
+                                          Expanded(child:
+                                            Text(
+                                              maxLines: 3,
+                                              "（${ "show_price_front".tr}）",
+                                              style: TextStyle(
+                                                fontSize: 24,
+                                                fontFamily: GFont.getFontFamily(),
+                                                fontWeight: FontWeight.w600,
+                                                color: ColorsUtil.hexToColor(Gcolor.priceColor),
+                                                textBaseline: TextBaseline.alphabetic,
+                                              ),
+                                            ),
+                                          )
+
                                       ],
                                     ),
 

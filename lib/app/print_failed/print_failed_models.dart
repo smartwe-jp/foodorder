@@ -46,6 +46,16 @@ class PrintRecord extends HiveObject {
     required this.lastError,
     required this.status,
   });
+
+  String? retryIp(List printers) {
+    for (final printer in printers) {
+      if (printer['type'] == printerType && printer['isOff'] == false) {
+        final String ip = printer['printIp'] ?? printerIp;
+        return ip.isEmpty ? null : ip;
+      }
+    }
+    return null;
+  }
 }
 
 class PrintRecordAdapter extends TypeAdapter<PrintRecord> {

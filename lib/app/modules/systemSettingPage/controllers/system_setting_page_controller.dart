@@ -34,6 +34,7 @@ import '../../../services/ScreenAdapter.dart';
 import '../../../services/showToast.dart';
 import '../../../widget/DialogUtils.dart';
 import '../../settlement/views/label_constrained_box.dart';
+import '../../settlement/views/product_label.dart';
 import '../../settlement/views/receipt_constrained_box.dart';
 import '../views/SetPosIp.dart';
 import '../views/set_subprinter.dart';
@@ -645,6 +646,13 @@ class SystemSettingPageController extends GetxController with StateMixin {
       update();
   }
 
+  bool get kioskQuickTapEnabled =>
+      Get.find<MachineRuntimeService>().kioskQuickTapEnabled.value;
+
+  void setKioskQuickTapEnabled(bool enabled) {
+    _updateSystemSetting(MachineRuntimeService.quickTapSettingKey, enabled);
+  }
+
   checkMenuDirection(checkedType) {
     machineInfo.menu_direction = checkedType;
     _updateSystemSetting("menuDirection", checkedType);
@@ -800,7 +808,7 @@ class SystemSettingPageController extends GetxController with StateMixin {
 
   updatePrinterInfo(int type, int receipt,
       {bool? isOff, int? continuous, String? printerIp, String? port, String? printSize, int? direction, bool? option,
-        bool? printCategory, bool? printHead, bool? printOptionCode}) async {
+        bool? printCategory, bool? printHead, bool? printOptionCode, String? labelFontPreset, String? labelQrSide}) async {
 
     if (machineInfo.printerList.isNotEmpty) {
       for (var i = 0; i < machineInfo.printerList.length; i++) {
@@ -809,6 +817,8 @@ class SystemSettingPageController extends GetxController with StateMixin {
           if(continuous != null) machineInfo.printerList[i]['continuous'] = continuous;
           if(printerIp != null) machineInfo.printerList[i]['printIp'] = printerIp;
           if(port != null) machineInfo.printerList[i]['printPort'] = port;
+          if(labelQrSide != null) machineInfo.printerList[i]['labelQrSide'] = labelQrSide;
+          if(labelFontPreset != null) machineInfo.printerList[i]['labelFontPreset'] = labelFontPreset;
           if(printSize != null) machineInfo.printerList[i]['labelSize'] = printSize;
           if(direction != null) machineInfo.printerList[i]['direction'] = direction;
           if(option != null) machineInfo.printerList[i]['option'] = option;
@@ -948,10 +958,23 @@ class SystemSettingPageController extends GetxController with StateMixin {
 
   }
 
+  /// Print the exact template displayed by the label preview dialog.
+  void printLabelPreview(Map printer, Widget sample) {
+    final ip = '${printer['printIp'] ?? ''}';
+    if (ip.isEmpty || sample is! ATempWidget) return;
+    PictureGeneratorProvider.instance.addPicGeneratorTask(
+      PicGenerateTask<PrinterInfo>(
+        tempWidget: sample as ATempWidget,
+        printTypeEnum: PrintTypeEnum.label,
+        params: PrinterInfo(ip: ip),
+      ),
+    );
+  }
+
   //printType=0 receipt 1label
-  printTest(type, printIp, printPort, {printType = 0, double labelWidth = 384}) async {
+  printTest(type, printIp, printPort, {printType = 0, double labelWidth = 384, Map? labelPrinter}) async {
     // ignore: invalid_use_of_protected_member
-    print("type:$type");
+    debugPrint("type:$type, printType : $printType");
     final printerInfo = type == SearchType.net
         ? PrinterInfo(ip: printIp)
         : PrinterInfo(
@@ -969,7 +992,12 @@ class SystemSettingPageController extends GetxController with StateMixin {
     } else {
       PictureGeneratorProvider.instance.addPicGeneratorTask(
         PicGenerateTask<PrinterInfo>(
-          tempWidget: testLabel(printIp, labelWidth) as ATempWidget,
+          tempWidget: (labelPrinter?['type'] == 10
+              ? testLabel(printIp, labelWidth,
+                  labelHeight: LabelPrintSettings.fromPrinter(labelPrinter!).height.toDouble())
+              : printService.buildProductLabel(
+                  labelPrinter ?? {'labelSize': '${labelWidth.toInt()}x232'},
+                  ProductLabelData.sample)) as ATempWidget,
           printTypeEnum: PrintTypeEnum.label,
           params: PrinterInfo(ip: printIp),
         ),
@@ -1013,9 +1041,10 @@ class SystemSettingPageController extends GetxController with StateMixin {
   }
 
 
-  testLabel(printIp, double labelWidth) {
+  testLabel(printIp, double labelWidth, {double labelHeight = 232}) {
     return LabelConstrainedBox(
       pagerWidth: labelWidth,
+      pagerHeight: labelHeight,
         Column(
       mainAxisAlignment: MainAxisAlignment.start,
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -1080,6 +1109,7 @@ class SystemSettingPageController extends GetxController with StateMixin {
             break;
         }
         _updateSystemSetting(keyString, checkedType);
+        debugPrint("设置成功: $keyString = $checkedType");
         EasyLoading.dismiss();
       }, catchError: (error){
         EasyLoading.dismiss();

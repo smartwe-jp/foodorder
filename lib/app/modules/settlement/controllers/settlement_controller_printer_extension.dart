@@ -13,6 +13,7 @@ import 'package:foodorder/app/controllers/machine_info.dart';
 import 'package:foodorder/app/models/sse_subscription_setting.dart';
 import 'package:foodorder/app/services/CustomLogerHandler.dart';
 import 'package:foodorder/app/services/HomeServices.dart';
+import 'package:foodorder/app/services/logUtil.dart';
 import 'package:foodorder/app/services/print_failed_service.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -27,6 +28,7 @@ import '../../../services/HttpService.dart';
 import '../../../services/ScreenAdapter.dart';
 import '../../../widget/NumberCircle.dart';
 import '../views/label_constrained_box.dart';
+import '../views/product_label.dart';
 import '../views/receipt_constrained_box.dart';
 
 class PrintTask {
@@ -42,8 +44,6 @@ class PrintTask {
     required this.printInfo,
   });
 }
-
-enum OrderType { shopin, takeout, pickup, delivery }
 
 class PrintService extends GetxService {
   final MachineInfoController _machineInfo;
@@ -79,19 +79,19 @@ class PrintService extends GetxService {
   bool _labelDraining = false;
 
   void _processLabelPrintQueueNew(
-      String printerIp, Queue<PrintTask> labelPrintQueue) {
+      Queue<PrintTask> labelPrintQueue) {
     if (labelPrintQueue.isEmpty) return;
     _labelQueue.addAll(labelPrintQueue); // 合并到全局队列
-    _ensureLabelDrain(printerIp); // 启动/复用单次循环
+    _ensureLabelDrain(); // 启动/复用单次循环
   }
 
-  void _ensureLabelDrain(String printerIp) {
+  void _ensureLabelDrain() {
     if (_labelDraining) return;
     _labelDraining = true;
-    _drainLabelQueue(printerIp);
+    _drainLabelQueue();
   }
 
-  Future<void> _drainLabelQueue(String printerIp) async {
+  Future<void> _drainLabelQueue() async {
     try {
       while (_labelQueue.isNotEmpty) {
         final task = _labelQueue.removeFirst();
@@ -99,7 +99,7 @@ class PrintService extends GetxService {
           PicGenerateTask<PrinterInfo>(
             tempWidget: task.widget as ATempWidget,
             printTypeEnum: PrintTypeEnum.label,
-            params: PrinterInfo(ip: printerIp, printerType: 11, printInfo: task.printInfo), // 不做 IP 检查
+            params: PrinterInfo(ip: task.printerIp, printerType: task.printerType, printInfo: task.printInfo),
           ),
         );
         await Future.delayed(const Duration(seconds: 1)); // 每张间隔 1 秒
@@ -108,7 +108,7 @@ class PrintService extends GetxService {
       _labelDraining = false;
       // 若刚结束又入队了，补一次启动
       if (_labelQueue.isNotEmpty) {
-        _ensureLabelDrain(printerIp);
+        _ensureLabelDrain();
       }
     }
   }
@@ -208,9 +208,8 @@ class PrintService extends GetxService {
 
   _orderTypeFromString(String orderTypeStr) {
     switch (orderTypeStr.toLowerCase()) {
-      case 'Shop_In':
+      case 'shop_in':
         return OrderType.shopin;
-      case 'Takeout':
       case 'takeout':
         return OrderType.takeout;
       case 'pickup':
@@ -228,9 +227,10 @@ class PrintService extends GetxService {
       String orderId = "",
       shopName = ""}) async {
     logI("---printData---: ${data}");
+    LogUtil.d("---printData all---: ${data}");
     String uuid = fromSSE ? data['uuid'].toString() : Uuid().v4();
     //如果数据库已经有该uuid则不打印返回
-    if (_service.records.any((r) => r.uuid.contains(uuid))) {
+    if (_service.records.any((r) => r.uuid == uuid || r.uuid.startsWith('$uuid:'))) {
       logI("PrintData: uuid $uuid already received, skipping print.");
       return;
     }
@@ -302,13 +302,11 @@ class PrintService extends GetxService {
         final Queue<PrintTask> labelPrintQueue = Queue<PrintTask>();
         final printSize = printer['labelSize'] ?? '300x225';
         final printHead = printer['printHead'] ?? true;
-        final printOptionCode = printer['printOptionCode'] ?? true;
         final printWidth = int.parse(printSize.split('x')[0]); // 获取标签宽度
         final printHeight = int.parse(printSize.split('x')[1]); // 获取标签高度
         // Add the head receipt widget to the print queue
         debugPrint("Label Print Width: $printWidth, Height: $printHeight");
         final time = await DateTime.now().toString().substring(5, 16);
-        final orderIdTime = orderId + "#" + time;
         var totalQty = 0;
         for (var item in items) {
           totalQty += (item["qty"] ?? 0) as int;
@@ -325,35 +323,12 @@ class PrintService extends GetxService {
           for (var i = 0; i < qty; i++) {
             // Generate the receipt widget
             itemCount += 1;
-            Widget receiptWidget;
-
-            if (printOptionCode && printHeight >= 450 && printWidth >= 375) {
-              receiptWidget = largeLabelItem(
-                  name,
-                  orderSnCode,
-                  options,
-                  printWidth.toDouble(),
-                  printHeight.toDouble(),
-                  _labelMaxLine(printHeight),
-                  printOptionCode,
-                  extend1qr,
-                  rotate,
-                  '$totalQty-$itemCount',
-                  time,
-                  orderId,
-                  shopName);
-            } else {
-              receiptWidget = labelItem(
-                  name,
-                  orderSnCode,
-                  options,
-                  printWidth.toDouble(),
-                  printHeight.toDouble(),
-                  _labelMaxLine(printHeight),
-                  rotate,
-                  '$totalQty-$itemCount',
-                  orderIdTime);
-            }
+            final receiptWidget = buildProductLabel(printer, ProductLabelData(
+              name: name, number: orderSnCode, orderType: parsedOrderType,
+              options: options.entries.map((entry) => optionItem(entry.key, entry.value)).join('、'),
+              index: '$totalQty-$itemCount', time: time, orderId: orderId,
+              shopName: shopName, qr: extend1qr,
+            ), options: options);
 
             Map printInfo = Map.from(data);
             printInfo['fromPlate'] = fromPlate;
@@ -361,7 +336,7 @@ class PrintService extends GetxService {
             printInfo['orderTime'] = orderTime;
             printInfo['printType'] = 1;
             printInfo['items'] = [item];
-            printInfo['uuid'] = uuid + ':1';
+            printInfo['uuid'] = PrinterInfo.ticketId(uuid, printerType, printerIp, 'label-$itemCount');
 
             final printTask = PrintTask(widget: receiptWidget, printerIp: printerIp, printerType: printerType, printInfo: printInfo);
 
@@ -387,12 +362,12 @@ class PrintService extends GetxService {
           printInfo['orderSnCode'] = orderSnCode;
           printInfo['orderTime'] = orderTime;
           printInfo['printType'] = 0;
-          printInfo['uuid'] = uuid + ':0';
+          printInfo['uuid'] = PrinterInfo.ticketId(uuid, printerType, printerIp, 'header');
 
           labelPrintQueue.addFirst(PrintTask(widget: headReceipt, printerIp: printerIp, printerType: printerType, printInfo: printInfo));
         }
 
-        _processLabelPrintQueueNew(printerIp, labelPrintQueue);
+        _processLabelPrintQueueNew(labelPrintQueue);
         continue;
       }
 
@@ -464,7 +439,11 @@ class PrintService extends GetxService {
       PicGenerateTask<PrinterInfo>(
         tempWidget: imageWidget as ATempWidget,
         printTypeEnum: PrintTypeEnum.label,
-        params: PrinterInfo(ip: printer["printIp"]),
+        params: PrinterInfo(
+          ip: printer["printIp"],
+          printerType: 10,
+          printInfo: Map<String, dynamic>.from(data),
+        ),
       ),
     );
   }
@@ -661,6 +640,27 @@ class PrintService extends GetxService {
         )));
   }
 
+  /// Shared by order printing, settings preview and test printing.
+  Widget buildProductLabel(Map printer, ProductLabelData data, {Map? options}) {
+    final settings = LabelPrintSettings.fromPrinter(printer);
+    if (!settings.isLegacy) return ProductLabel(settings: settings, data: data);
+    final legacyOptions = options ?? (data.options.isEmpty ? {} : {
+      'TEST': [{'name': data.options, 'qty': 1}]
+    });
+    if (settings.printQr && settings.height >= 450 && settings.width >= 375) {
+      return largeLabelItem(data.name, data.number, legacyOptions,
+        settings.width.toDouble(), settings.height.toDouble(),
+        _labelMaxLine(settings.height), settings.printQr, data.qr,
+        settings.rotate, data.index, data.time, data.orderId, data.shopName,
+        orderType: data.orderType, qrOnRight: settings.qrOnRight);
+    }
+    return labelItem(data.name, data.number, legacyOptions,
+      settings.width.toDouble(), settings.height.toDouble(),
+      _labelMaxLine(settings.height), settings.rotate, data.index,
+      '${data.orderId}#${data.time}', settings.printQr, data.qr,
+      orderType: data.orderType, qrOnRight: settings.qrOnRight);
+  }
+
   Widget labelItem(
     String name,
     String number,
@@ -671,14 +671,18 @@ class PrintService extends GetxService {
     bool rotate,
     String index,
     String time,
-    {OrderType orderType = OrderType.shopin}
+    bool printOptionCode,
+    String extend1qr,
+    {OrderType orderType = OrderType.shopin, bool qrOnRight = false}
   ) {
+    final showQr = extend1qr.isNotEmpty && printOptionCode;
+    final qrSize = min(140.0, printHeight.w * .32) * LabelPrintSettings.legacyQrScale;
     return LabelConstrainedBox(
       Transform(
         transform: Matrix4.rotationZ(rotate ? pi : 0.0),
         alignment: Alignment.center,
         child: Container(
-          padding: EdgeInsets.only(right: 3),
+          padding: EdgeInsets.only(right: 3, top: LabelPrintSettings.extraTopInset.w, bottom: showQr ? LabelPrintSettings.qrBottomInset.w : 10),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.start,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -688,7 +692,7 @@ class PrintService extends GetxService {
                 minHeight: 60,
                 // maxHeight: 100, // 先去掉，避免总被顶到上限
               ),
-              child: Row(
+              child: ProductLabelHeader(orderType, Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: CrossAxisAlignment.end, 
                 children: [
@@ -740,14 +744,12 @@ class PrintService extends GetxService {
                     ),
                   ),
                 ],
-              ),
+              )),
             ),
 
               
-              Divider(
-                color: Colors.black,
-                thickness: 2,
-              ),
+              const Divider(height: 2, thickness: 2, color: Colors.black),
+              const SizedBox(height: 7),
               Expanded(
                 //flex: 2,
                 child: Column(
@@ -776,15 +778,16 @@ class PrintService extends GetxService {
                   ],
                 ),
               ),
-              // if (extend1qr.isNotEmpty && printOptionCode)
-              // Container(
-              //   margin: EdgeInsets.only(left: 10),
-              //   child: BarcodeWidget(
-              //   height: 140,
-              //   width: 140,
-              //   barcode: Barcode.qrCode(),
-              //   data: extend1qr,
-              // ))
+              if (showQr)
+              Container(
+                alignment: qrOnRight ? Alignment.bottomRight : Alignment.bottomLeft,
+                margin: const EdgeInsets.symmetric(horizontal: 10),
+                child: BarcodeWidget(
+                height: qrSize,
+                width: qrSize,
+                barcode: Barcode.qrCode(),
+                data: extend1qr,
+              ))
             ],
           ),
         ),
@@ -808,23 +811,39 @@ class PrintService extends GetxService {
     String time,
     String orderId,
     String shopName,
-    {OrderType orderType = OrderType.shopin}
+    {OrderType orderType = OrderType.shopin, bool qrOnRight = false}
   ) {
+    final showQr = extend1qr.isNotEmpty && printOptionCode;
+    final title = Text(
+                name,
+                maxLines: 2,
+                textAlign: TextAlign.left,
+                style: TextStyle(
+                  fontSize: 32,
+                  color: Colors.black,
+                  fontWeight: FontWeight.bold,
+                ),
+                overflow: TextOverflow.ellipsis, // 超出部分显示省略号
+              );
     return LabelConstrainedBox(
       Transform(
         transform: Matrix4.rotationZ(rotate ? pi : 0.0),
         alignment: Alignment.center,
         child: Container(
-          padding: EdgeInsets.only(right: 3),
+          padding: EdgeInsets.only(left:3, right: 3, top: 1 + LabelPrintSettings.extraTopInset.w, bottom: showQr ? LabelPrintSettings.qrBottomInset.w : 20),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              ProductLabelHeader(orderType, Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Text(
+                  Flexible(child: Text(
                     ' # ' + number,
                     textAlign: TextAlign.right,
                     maxLines: 1,
@@ -834,7 +853,7 @@ class PrintService extends GetxService {
                       fontWeight: FontWeight.bold,
                     ),
                     overflow: TextOverflow.ellipsis, // 超出部分显示省略号
-                  ),
+                  )),
                   Text(
                     index,
                     textAlign: TextAlign.right,
@@ -848,21 +867,10 @@ class PrintService extends GetxService {
                   ),
                 ],
               ),
-              Text(
-                name,
-                maxLines: 2,
-                textAlign: TextAlign.left,
-                style: TextStyle(
-                  fontSize: 32,
-                  color: Colors.black,
-                  fontWeight: FontWeight.bold,
-                ),
-                overflow: TextOverflow.ellipsis, // 超出部分显示省略号
-              ),
-              Divider(
-                color: Colors.black,
-                thickness: 2,
-              ),
+              title,
+              ])),
+              const Divider(height: 2, thickness: 2, color: Colors.black),
+              const SizedBox(height: 7),
               Expanded(
                 //flex: 2,
                 child: Container(
@@ -873,13 +881,15 @@ class PrintService extends GetxService {
               ),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                textDirection: showQr && qrOnRight ? TextDirection.rtl : TextDirection.ltr,
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  if (extend1qr.isNotEmpty && printOptionCode)
+                  if (showQr)
                     Container(
-                        margin: EdgeInsets.only(left: 10),
+                        margin: const EdgeInsets.symmetric(horizontal: 10),
                         child: BarcodeWidget(
-                          height: 140,
-                          width: 140,
+                          height: 140 * LabelPrintSettings.legacyQrScale,
+                          width: 140 * LabelPrintSettings.legacyQrScale,
                           barcode: Barcode.qrCode(),
                           data: extend1qr,
                         )),
@@ -926,20 +936,7 @@ class PrintService extends GetxService {
     );
   }
 
-  _getOrderTypeIcon(OrderType orderType) {
-    switch (orderType) {
-      case OrderType.shopin:
-        return Icons.home_outlined;
-      case OrderType.takeout:
-        return Icons.shopping_bag_outlined;
-      case OrderType.pickup:
-        return Icons.shopping_bag_outlined;
-      case OrderType.delivery:
-        return Icons.delivery_dining_sharp;
-      default:
-        return Icons.restaurant;
-    }
-  }
+
 
   Widget headReceiptWidget(
       String fromPlate,
@@ -973,7 +970,7 @@ class PrintService extends GetxService {
                               Row(
                                 children: [
                                   Icon(
-                                    _getOrderTypeIcon(orderType),
+                                    orderType.icon,
                                     size: 56,
                                     color: Colors.black,
                                   ),
@@ -1103,7 +1100,7 @@ class PrintService extends GetxService {
 
   String optionItem(String optionName, List optionValues) {
     //返回Option字符串组合 格式 optionName: optionDetail1, optionDetail2 x qty2;
-    return "$optionName: " +
+    return "$optionName" +
         optionValues.map((option) {
           final optionDetail = option["name"] ?? "";
           final optionQty = option["qty"] ?? 1;
@@ -1235,7 +1232,8 @@ class PrintService extends GetxService {
     printInfo['orderTime'] = orderTime;
     printInfo['printType'] = 3;
     printInfo['items'] = items;
-    printInfo['uuid'] = payload['uuid'] + ':3';
+    printInfo['uuid'] = PrinterInfo.ticketId(payload['uuid'], printerType, printerIp,
+        isCenterPrint ? 'center' : 'continuous');
 
     // Add the receipt widget to the print queue
     PictureGeneratorProvider.instance.addPicGeneratorTask(
@@ -1305,7 +1303,7 @@ class PrintService extends GetxService {
       printInfo['orderSnCode'] = orderSnCode;
       printInfo['orderTime'] = orderTime;
       printInfo['items'] = [item];
-      printInfo['uuid'] = printInfo['uuid'] + ':2-$index';
+      printInfo['uuid'] = PrinterInfo.ticketId(payload['uuid'], printerType, printerIp, 'single-$index');
       index += 1;
 
       // Add the receipt widget to the print queue
@@ -1352,7 +1350,7 @@ class PrintService extends GetxService {
                 children: [
                   if (isTakeOut && !isCenterPrint)
                     Icon(
-                      _getOrderTypeIcon(orderType),
+                      orderType.icon,
                       size: 50,
                       color: Colors.black,
                     ),

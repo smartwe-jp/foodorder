@@ -76,6 +76,11 @@ const Map<String, String> zh_CN = {
         "show_please_select_error":"请选择",
 
         "settlement_top_title_cash":"现金",
+        'settlement_stored_value': '会员卡',
+        'settlement_stored_value_scan': '请出示会员卡付款码',
+        'settlement_stored_value_scan_hint': '请将付款码对准机器扫码口',
+        'settlement_stored_value_open': '打开会员卡',
+        'settlement_stored_value_open_hint': '使用手机扫描，可查看余额或充值',
         "settlement_top_title_qr":"扫码支付",
         "settlement_top_title_card":"信用卡",
         "settlement_top_title_wallet":"电子钱包",
@@ -216,6 +221,7 @@ const Map<String, String> zh_CN = {
         "pos_notwork_tips":"非常抱歉，POS机无响应，请联系店员处理，谢谢。",
 
         "settlement_posnosetting_error":"POS机未设置，请联系工作人员，谢谢！",
+        "settlement_pos_disabled":"POS支付已关闭，请选择其他支付方式。",
         "pos_check_title": "POS机状态检查",
         "pos_checking": "正在检查POS机状态，请确认POS机状态是否正常，如果POS机异常情况下，检查过程将会在2分钟后自动结束。",
         "pos_check_success": "POS机状态正常",
@@ -249,6 +255,9 @@ const Map<String, String> zh_CN = {
   "spicy_step_checkout":"结账",
   "spicy_step_pay":"支付",
   "spicy_weigh_title":"请将碗放到秤上称重",
+  'spicy_weigh_remove_tongs': '请先将夹菜的夹子从盆中取出',
+  'spicy_weigh_step_prepare': '准备',
+  'spicy_weigh_weight_label': '重量',
   "spicy_weigh_subtitle":"请把碗放在称重台上",
   "spicy_weigh_unit_price":"单价",
   "spicy_weigh_remeasure":"重新称重",
@@ -301,4 +310,6 @@ const Map<String, String> zh_CN = {
   "menu_discount_applied":"已优惠 ¥@amount",
   "menu_discount_minus":"优惠 -¥@amount",
   "menu_discount_invalid":"优惠金额不符，请重新选择优惠",
+  "checkout_scan_not_found": "无该商品，请重新扫码",
+  "checkout_scan_query_failed": "扫码失败，请重新扫码",
 };

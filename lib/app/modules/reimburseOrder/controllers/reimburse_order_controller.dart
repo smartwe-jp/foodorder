@@ -20,6 +20,7 @@ import '../../../controllers/app_config.dart';
 import '../../../services/CustomLogerHandler.dart';
 import '../../../services/HomeServices.dart';
 import '../../../services/HttpService.dart';
+import '../../../services/wallet_refund_service.dart';
 import '../../../services/ScreenAdapter.dart';
 import '../../../services/cashMoneyParser.dart';
 import '../../../services/payment_event_codes.dart';
@@ -67,8 +68,13 @@ class ReimburseOrderController extends GetxController with StateMixin {
   RxString eventReportString = "".obs;
   RxString checkLanguage = "JA".obs;
 
+  static const _maxPosAttempts = 3;
   RxInt socketNumberTimes = 0.obs;
   RxMap usbDevice = {}.obs;
+
+  final WalletRefundService _walletRefundService = WalletRefundService();
+  bool _walletRefundInFlight = false;
+  final Set<String> _refundedWalletOrders = {};
 
   late ReimbursePrintView reimbursePrintView;
   late Size reimbursePrintViewSize;
@@ -79,11 +85,7 @@ class ReimburseOrderController extends GetxController with StateMixin {
   }
 
   double get printWidth {
-    if (Platform.isWindows) {
-      return 530;
-    } else {
-      return appConfig.isAndroid11 ? 513 : 385;
-    }
+    return machineInfo.machinePrintWidth;
   }
 
   @override
@@ -124,6 +126,7 @@ class ReimburseOrderController extends GetxController with StateMixin {
   }
 
   queryOrder() {
+    if (_walletRefundInFlight) return;
     if (orderIdController.text == "") {
       update();
       return;
@@ -172,6 +175,7 @@ class ReimburseOrderController extends GetxController with StateMixin {
   }
 
   refoundOrderAlert(orderinfo, refoundView, viewSize) {
+    if (_walletRefundInFlight) return;
     reimbursePrintView = refoundView;
     reimbursePrintViewSize = viewSize;
     Get.dialog(
@@ -179,6 +183,7 @@ class ReimburseOrderController extends GetxController with StateMixin {
             title: "お知らせ",
             canceltitle: "いいえ",
             confirmtitle: "はい", confirm: () async {
+          if (_walletRefundInFlight) return;
           Get.back();
           refundInfo.value = orderinfo;
           await refoundOrder();
@@ -189,6 +194,7 @@ class ReimburseOrderController extends GetxController with StateMixin {
   }
 
   refoundOrder() async {
+    if (_walletRefundInFlight) return;
     startRefundMonitoring();
     if (refundInfo.value["payChannel"] == "Edy") {
       monitorRefundStageFailed(
@@ -250,12 +256,67 @@ class ReimburseOrderController extends GetxController with StateMixin {
       }
 
       startOutPutMoney(refundInfo["amount"]);
+    } else if (refundInfo["payChannel"] == "StoredValue") {
+      await refundWalletPay();
     } else if (refundInfo["payChannel"] == "CreditCard") {
       showPosEasyLoading();
       refundCreditCard();
     } else {
       showPosEasyLoading();
       refundScanCodePay();
+    }
+  }
+
+  Future<void> refundWalletPay() async {
+    if (_walletRefundInFlight) return;
+    final orderId = refundInfo['orderId']?.toString() ?? '';
+    if (_refundedWalletOrders.contains(orderId)) {
+      hadRefundAlert();
+      return;
+    }
+    _walletRefundInFlight = true;
+    showPosEasyLoading();
+    try {
+      try {
+        await _walletRefundService.refund(orderId);
+      } catch (error) {
+        await EasyLoading.dismiss();
+        if (isClosed) return;
+        final detail = error is WalletRefundException
+            ? error.message
+            : '返金結果を確認できませんでした。';
+        await Get.dialog(
+          DialogUtils.alertOneButton(
+            '$detail\n再操作や別の方法での返金を行う前に、注文と会員カードの返金状況を確認してください。',
+            title: 'お知らせ', confirmtitle: 'はい', confirm: () => Get.back(),
+          ),
+          barrierDismissible: false,
+        );
+        return;
+      }
+
+      _refundedWalletOrders.add(orderId);
+      await EasyLoading.dismiss();
+      if (isClosed) return;
+      var message = '返金成功';
+      try {
+        await printReimburseReceipt(reimbursePrintViewSize, reimbursePrintView);
+      } catch (_) {
+        // A printing failure must not be reported as a refund failure.
+        message = '返金は完了しましたが、返金伝票を印刷できませんでした。';
+      }
+      orderIdController.clear();
+      orderList.clear();
+      refundInfo.clear();
+      update();
+      if (isClosed) return;
+      await Get.dialog(
+        DialogUtils.alertOneButton(message,
+          title: 'お知らせ', confirmtitle: 'はい', confirm: () => Get.back()),
+        barrierDismissible: false,
+      );
+    } finally {
+      _walletRefundInFlight = false;
     }
   }
 
@@ -496,7 +557,7 @@ class ReimburseOrderController extends GetxController with StateMixin {
         data: <String, Object?>{'attempt': socketNumberTimes.value},
       );
     }
-    if (socketNumberTimes.value > 20) {
+    if (socketNumberTimes.value > _maxPosAttempts) {
       monitorRefundStageFailed(
         'refund_pos_connect',
         PaymentEventCode.refundDeviceFailed,
@@ -537,6 +598,7 @@ class ReimburseOrderController extends GetxController with StateMixin {
         failedStage: 'refund_pos_connect',
         failureType: PaymentFailureType.deviceUnavailable,
       );
+      socketNumberTimes.value = 0;
       refundFailedAlert();
       return;
     }
@@ -544,7 +606,7 @@ class ReimburseOrderController extends GetxController with StateMixin {
     Socket.connect(
       pos_ip.value,
       port,
-      //timeout: Duration(seconds: 5),
+      timeout: Duration(seconds: 25),
     ).then((Socket socket) {
       logI("连接成功了么");
       monitorRefundStageSucceeded(
@@ -732,7 +794,7 @@ class ReimburseOrderController extends GetxController with StateMixin {
         data: <String, Object?>{
           'stage': 'refund_pos_connect',
           'attempt': socketNumberTimes.value,
-          'will_retry': socketNumberTimes.value <= 20,
+          'will_retry': socketNumberTimes.value < _maxPosAttempts,
         },
       );
       Future.delayed(Duration(milliseconds: 400), () async {

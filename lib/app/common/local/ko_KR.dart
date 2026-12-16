@@ -77,6 +77,11 @@ const Map<String, String> ko_KR = {
         "show_please_select_error":"선택하세요",
 
         "settlement_top_title_cash":"현금",
+        'settlement_stored_value': '회원 카드',
+        'settlement_stored_value_scan': '회원 카드 결제 코드를 제시해 주세요',
+        'settlement_stored_value_scan_hint': '결제 코드를 기기의 스캐너에 대 주세요',
+        'settlement_stored_value_open': '회원 카드 열기',
+        'settlement_stored_value_open_hint': '휴대폰으로 스캔하여 잔액 확인 또는 충전',
         "settlement_top_title_qr":"스캔 코드 결제",
         "settlement_top_title_card":"신용카드",
         "settlement_top_title_wallet":"전자지갑",
@@ -216,6 +221,7 @@ const Map<String, String> ko_KR = {
         "pos_notwork_tips":"죄송합니다. POS 기기가 응답하지 않습니다. 직원에게 도움을 요청해 주십시오. 감사합니다.",
 
         "settlement_posnosetting_error":"POS 기기가 설정되지 않았습니다. 직원에게 문의하십시오. 감사합니다!",
+        "settlement_pos_disabled":"POS 결제가 비활성화되어 있습니다. 다른 결제 수단을 선택해 주세요.",
         "pos_check_title": "POS 기기 상태 확인",
         "pos_checking": "POS 기기 상태를 확인하는 중입니다. POS 기기 상태가 정상인지 확인해 주십시오. POS 기기에 이상이 있는 경우, 확인 절차는 2분 후에 자동으로 종료됩니다.",
         "pos_check_success": "POS 기기 상태가 정상입니다.",
@@ -249,6 +255,9 @@ const Map<String, String> ko_KR = {
   "spicy_step_checkout":"계산",
   "spicy_step_pay":"결제",
   "spicy_weigh_title":"그릇을 올려 계량해 주세요",
+  'spicy_weigh_remove_tongs': '먼저 집게를 그릇 밖으로 꺼내 주세요',
+  'spicy_weigh_step_prepare': '준비',
+  'spicy_weigh_weight_label': '무게',
   "spicy_weigh_subtitle":"그릇을 저울 위에 올려 주세요",
   "spicy_weigh_unit_price":"단가",
   "spicy_weigh_remeasure":"다시 계량",
@@ -301,4 +310,6 @@ const Map<String, String> ko_KR = {
   "menu_discount_applied":"할인 적용 ¥@amount",
   "menu_discount_minus":"할인 -¥@amount",
   "menu_discount_invalid":"할인 금액이 맞지 않습니다. 할인을 다시 선택해 주세요",
+  "checkout_scan_not_found": "해당 상품이 없습니다. 다시 스캔해 주세요.",
+  "checkout_scan_query_failed": "스캔에 실패했습니다. 다시 스캔해 주세요.",
 };

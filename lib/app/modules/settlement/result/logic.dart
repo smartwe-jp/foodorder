@@ -3,6 +3,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import 'package:foodorder/app/controllers/machine_info.dart';
 import 'package:get/get.dart';
+import '../../menuPage/controllers/menu_page_controller.dart';
 import '../../../routes/app_pages.dart';
 import '../../../services/CustomLogerHandler.dart';
 import 'state.dart';
@@ -101,6 +102,9 @@ class ResultLogic extends GetxController {
         if (machineInfo.isBackHome) {
           await Get.offNamedUntil(Routes.CHECKOUT_PAGE, (route) => route.settings.name == Routes.TRANSIT_PAGE);
         } else {
+          if (Get.isRegistered<MenuPageController>()) {
+            Get.find<MenuPageController>().resumeOrderingAfterPayment();
+          }
           Get.until((route) => route.settings.name == Routes.MENU_PAGE);
           //await Get.offNamedUntil(Routes.MENU_PAGE, (route) => route.settings.name == Routes.CHECKOUT_PAGE);
         }

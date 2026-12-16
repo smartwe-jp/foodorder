@@ -57,9 +57,9 @@ class SseService extends GetxService {
     final sub = stream.listen(
       (SSEResponse res) {
         // ...数据处理...
-        if (kDebugMode) {
-          print('SSE Service: Received from $url  event: ${res.event} message: ${res.data}');
-        }
+        // if (kDebugMode) {
+        //   print('SSE Service: Received from $url  event: ${res.event} message: ${res.data}');
+        // }
         subscriptions[url] = true;
         final event = res.event;
         Map? data;
@@ -89,16 +89,22 @@ class SseService extends GetxService {
           if (data != null) {
             _printService.callbackBeforePrint(event, data);
           }
-        } else {
-          // if (kDebugMode) {
-          //   print('SSE Service: Received event: $event');
-          // }
+        }
+        else if (event == 'cancel_reconnection') {
+          logI('SSE Service: Received event: $event, data: $data');
+          disconnect(url).then((_) {
+            _startReconnect(url, request);
+          });
+        }
+
+        else {
+          logI('SSE Service: Received event heartbeat?: $event data: $data');
         }
 
         // 每收到消息，重置65秒超时检测
         _heartbeatTimers[url]?.cancel();
-        _heartbeatTimers[url] = Timer(const Duration(seconds: 65), () {
-          logI('SSE Service: Heartbeat timeout for (65s) $url, reconnecting...');
+        _heartbeatTimers[url] = Timer(const Duration(seconds: 70), () {
+          logI('SSE Service: Heartbeat timeout for (70s) $url, reconnecting...');
           disconnect(url).then((_) {
             _startReconnect(url, request);
           });

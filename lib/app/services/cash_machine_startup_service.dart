@@ -394,42 +394,43 @@ class CashMachineStartupService {
       );
     }
 
+    if (mode == CashMachineCheckMode.startupRecovery) {
+      return _LegacyCashChangerStartup(onStep).run();
+    }
+
     onStep?.call(CashMachineStartupStep.checkingStatus);
     final health = await _waitForCashChangerHealth(mode);
     switch (health) {
       case HealthResultCode.OPOS_SUCCESS:
       case HealthResultCode.OPOS_E_ILLEGAL:
-        // The established flow repays/ends any transaction that was left open.
+        // An open session may still be counting. Check/fix the pending
+        // deposit below before ending it, just as startup recovery does.
         break;
       case HealthResultCode.OPOS_E_CLOSED:
       case HealthResultCode.OPOS_E_NOTCLAIMED:
       case HealthResultCode.OPOS_E_DISABLED:
         onStep?.call(CashMachineStartupStep.opening);
-        if (!await _openCashChanger(mode)) {
+        final openCode = await _openCashChanger(mode);
+        if (openCode == null) {
           return const CashMachineCheckResult.failed(
             CashMachineCheckFailure.disconnected,
             detail: 'CashChanger open failed',
           );
         }
 
-        onStep?.call(CashMachineStartupStep.startingDeposit);
-        if (!await _startCashChangerDeposit(mode)) {
-          return const CashMachineCheckResult.failed(
-            CashMachineCheckFailure.recoveryFailed,
-            detail: 'CashChanger deposit start failed',
-          );
+        await _delayForCashChangerRecovery(mode);
+        // The established 225 path checks the pending amount directly.
+        if (openCode != 225) {
+          onStep?.call(CashMachineStartupStep.startingDeposit);
+          if (!await _startCashChangerDeposit(mode)) {
+            return const CashMachineCheckResult.failed(
+              CashMachineCheckFailure.recoveryFailed,
+              detail: 'CashChanger deposit start failed',
+            );
+          }
+          await _delayForCashChangerRecovery(mode);
         }
 
-        onStep?.call(CashMachineStartupStep.checkingDepositAmount);
-        final depositAmountChecked = await _waitForChangerCommand(
-          () => CashChanger.depositAmount,
-          mode,
-        );
-        if (!depositAmountChecked) {
-          _logger.warning(
-            'CashChanger deposit amount failed; continuing with repay',
-          );
-        }
         break;
       case HealthResultCode.OPOS_E_BUSY:
         return const CashMachineCheckResult.failed(
@@ -442,6 +443,21 @@ class CashMachineStartupService {
         );
     }
 
+    // depositAmount performs native FixDeposit before reading the amount.
+    // Both an already-open session and open result 225 need this step.
+    onStep?.call(CashMachineStartupStep.checkingDepositAmount);
+    final depositAmountChecked = await _waitForChangerCommand(
+      () => CashChanger.depositAmount,
+      mode,
+    );
+    if (!depositAmountChecked) {
+      // Preserve the established cleanup path even if amount checking fails.
+      _logger.warning(
+        'CashChanger deposit amount failed; continuing with repay',
+      );
+    }
+
+    await _delayForCashChangerRecovery(mode);
     onStep?.call(CashMachineStartupStep.endingDeposit);
     if (!await _waitForChangerCommand(
       () => CashChanger.endDeposit(DepositAction.repay.index),
@@ -453,6 +469,7 @@ class CashMachineStartupService {
       );
     }
 
+    await _delayForCashChangerRecovery(mode);
     onStep?.call(CashMachineStartupStep.applyingSettings);
     final sswResult = await CashChanger.setSixDigitDispenseAmount()
         .timeout(_timeoutFor(mode));
@@ -474,8 +491,6 @@ class CashMachineStartupService {
       _logger.warning('CashChanger balance read failed after recovery');
     }
 
-    // The original startup flow intentionally keeps the OPOS device open for
-    // settlement. "closeCashChanger" only completed bootstrap navigation.
     onStep?.call(CashMachineStartupStep.completed);
     return const CashMachineCheckResult.ready();
   }
@@ -483,22 +498,24 @@ class CashMachineStartupService {
   Future<HealthResultCode> _waitForCashChangerHealth(
     CashMachineCheckMode mode,
   ) async {
-    final deadline = DateTime.now().add(_stepTimeout);
-    while (DateTime.now().isBefore(deadline)) {
+    while (true) {
       var code = await CashChanger.checkChangerStatus
           .timeout(const Duration(seconds: 10));
-      if (code == null) return HealthResultCode.NONE;
+      if (code == null) {
+        if (mode == CashMachineCheckMode.singlePass) return HealthResultCode.NONE;
+        await Future<void>.delayed(const Duration(seconds: 5));
+        continue;
+      }
       if (code == 0) code = 100;
       final result = HealthResultCode.values.fromIndex(code - 100) ??
           HealthResultCode.NONE;
       if (result != HealthResultCode.OPOS_E_BUSY) return result;
       if (mode == CashMachineCheckMode.singlePass) return result;
-      await Future<void>.delayed(const Duration(seconds: 2));
+      await Future<void>.delayed(const Duration(seconds: 5));
     }
-    return HealthResultCode.OPOS_E_BUSY;
   }
 
-  Future<bool> _openCashChanger(CashMachineCheckMode mode) async {
+  Future<int?> _openCashChanger(CashMachineCheckMode mode) async {
     final deadline = DateTime.now().add(_stepTimeout);
     while (DateTime.now().isBefore(deadline)) {
       final result = await CashChangerPlatform.instance
@@ -507,16 +524,23 @@ class CashMachineStartupService {
       final code = result?['code'];
       // 0: opened, 301: OPOS already open. 225 is retained for compatibility
       // with existing field installations that report the legacy value.
-      if (code == 0 || code == 301 || code == 225) return true;
-      if (mode == CashMachineCheckMode.singlePass) return false;
-      await Future<void>.delayed(_retryDelay);
+      if (code == 0 || code == 301 || code == 225) return code as int;
+      if (mode == CashMachineCheckMode.singlePass) return null;
+      await _delayForCashChangerRecovery(mode);
     }
-    return false;
+    return null;
+  }
+
+  Future<void> _delayForCashChangerRecovery(CashMachineCheckMode mode) async {
+    if (mode == CashMachineCheckMode.startupRecovery) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
   }
 
   Future<bool> _startCashChangerDeposit(CashMachineCheckMode mode) async {
     final deadline = DateTime.now().add(_stepTimeout);
-    while (DateTime.now().isBefore(deadline)) {
+    while (mode == CashMachineCheckMode.startupRecovery ||
+        DateTime.now().isBefore(deadline)) {
       final result = await CashChangerPlatform.instance
           .startDeposit()
           .timeout(const Duration(seconds: 15));
@@ -525,7 +549,7 @@ class CashMachineStartupService {
       if (oposResult.resultCode == HealthResultCode.OPOS_SUCCESS) return true;
       if (mode == CashMachineCheckMode.singlePass) return false;
       if (!await _recoverInterfaceError(oposResult)) return false;
-      await Future<void>.delayed(_retryDelay);
+      await _delayForCashChangerRecovery(mode);
     }
     return false;
   }
@@ -535,13 +559,14 @@ class CashMachineStartupService {
     CashMachineCheckMode mode,
   ) async {
     final deadline = DateTime.now().add(_stepTimeout);
-    while (DateTime.now().isBefore(deadline)) {
+    while (mode == CashMachineCheckMode.startupRecovery ||
+        DateTime.now().isBefore(deadline)) {
       final code = await command().timeout(const Duration(seconds: 15));
       final result = CashChanger.getOposResult(code) as OposResult;
       if (result.resultCode == HealthResultCode.OPOS_SUCCESS) return true;
       if (mode == CashMachineCheckMode.singlePass) return false;
       if (!await _recoverInterfaceError(result)) return false;
-      await Future<void>.delayed(_retryDelay);
+      await _delayForCashChangerRecovery(mode);
     }
     return false;
   }
@@ -563,7 +588,8 @@ class CashMachineStartupService {
 
   Future<bool> _readCashChangerBalance(CashMachineCheckMode mode) async {
     final deadline = DateTime.now().add(_stepTimeout);
-    while (DateTime.now().isBefore(deadline)) {
+    while (mode == CashMachineCheckMode.startupRecovery ||
+        DateTime.now().isBefore(deadline)) {
       final result = await CashChangerPlatform.instance
           .getCashBalance()
           .timeout(const Duration(seconds: 15));
@@ -575,7 +601,7 @@ class CashMachineStartupService {
       }
       if (mode == CashMachineCheckMode.singlePass) return false;
       if (!await _recoverInterfaceError(oposResult)) return false;
-      await Future<void>.delayed(_retryDelay);
+      await _delayForCashChangerRecovery(mode);
     }
     return false;
   }
@@ -605,4 +631,235 @@ class CashMachineStartupService {
       _logger.warning('webBootTroubleNotify failed', error, stackTrace);
     }
   }
+}
+
+// Startup follows HomeControllerExtension before the 3.0 migration, including
+// its callback sequencing, without a watchdog or fake close step.
+// Payment checks use the separate flow.
+class _LegacyCashChangerStartup {
+  _LegacyCashChangerStartup(this.onStep);
+
+  final CashMachineStepCallback? onStep;
+  final logger = Logger('LegacyCashChangerStartup');
+  final _completion = Completer<CashMachineCheckResult>();
+  int _depositAttempts = 0;
+
+  Future<CashMachineCheckResult> run() {
+    launch(checkChangerStatus);
+    return _completion.future;
+  }
+
+  void launch(Future<void> Function() step) {
+    if (_completion.isCompleted) return;
+    unawaited(Future<void>.sync(step).catchError((Object error, StackTrace stack) {
+      logger.warning('Legacy CashChanger startup failed', error, stack);
+      fail(CashMachineCheckFailure.unknown, error.toString());
+    }));
+  }
+
+  void fail(CashMachineCheckFailure failure, String detail) {
+    if (!_completion.isCompleted) {
+      _completion.complete(CashMachineCheckResult.failed(
+        failure,
+        detail: detail,
+      ));
+    }
+  }
+
+  void complete() {
+    if (_completion.isCompleted) return;
+    onStep?.call(CashMachineStartupStep.completed);
+    if (!_completion.isCompleted) {
+      _completion.complete(const CashMachineCheckResult.ready());
+    }
+  }
+
+  //打开之前 检查状态
+
+  Future<void> checkChangerStatus() async {
+    if (_completion.isCompleted) return;
+    debugPrint("checkChangerStatus 1");
+    logger.info('-- checkChangerStatus --');
+    onStep?.call(CashMachineStartupStep.checkingStatus);
+
+    int? resultCode = await CashChanger.checkChangerStatus;
+    if (_completion.isCompleted) return;
+    logger.info('-- checkChangerStatus : $resultCode --');
+    debugPrint("checkChangerStatus resultCode:  " + resultCode.toString());
+    if (resultCode == null) {
+      debugPrint("Unknown error");
+      launch(checkChangerStatus);
+      return;
+    }
+    if (resultCode == 0) {
+      resultCode = 100;
+    }
+    final resultCodeEnum = HealthResultCode.values.fromIndex(resultCode - 100) ??
+        HealthResultCode.NONE;
+    debugPrint(
+        "checkChangerStatus resultCodeEnum:  " + resultCodeEnum.toString());
+    switch (resultCodeEnum) {
+      case HealthResultCode.OPOS_SUCCESS:
+      case HealthResultCode.OPOS_E_ILLEGAL:
+        // An open OPOS session can still be counting a pending deposit.
+        // Use the same FixDeposit -> repay sequence as the open-225 path.
+        launch(_calculateAmount);
+        break;
+      case HealthResultCode.OPOS_E_CLOSED:
+      case HealthResultCode.OPOS_E_NOTCLAIMED:
+      case HealthResultCode.OPOS_E_DISABLED:
+        await openCashChanger();
+        break;
+      case HealthResultCode.OPOS_E_BUSY:
+        await Future.delayed(Duration(seconds: 5));
+        await checkChangerStatus();
+        break;
+      case HealthResultCode.OPOS_E_NOHARDWARE:
+        debugPrint("checkChangerStatus error: $resultCode");
+        fail(CashMachineCheckFailure.disconnected, resultCodeEnum.name);
+        break;
+      default:
+        debugPrint("checkChangerStatus error: $resultCode");
+        fail(CashMachineCheckFailure.disconnected, resultCodeEnum.name);
+        break;
+    }
+  }
+
+  //现金机开始 打开现金机，准备开始投币
+  Future<void> openCashChanger() async {
+    if (_completion.isCompleted) return;
+    debugPrint("OpenPayCube 1");
+    onStep?.call(CashMachineStartupStep.opening);
+    //如果检测现金机打开错误，则重新打开一下
+    logger.info('-- openCashChanger --');
+    await CashChanger.openCashChanger(
+      onSuccess: () async {
+        debugPrint("OpenPayCube 6");
+        logger.info('-- openCashChanger success --');
+        await Future.delayed(Duration(milliseconds: 200));
+        launch(startDeposit);
+      },
+      catchError: (retCode, error) async {
+        debugPrint("OpenPayCube error: $error");
+        logger.info('-- openCashChanger error: $error --');
+        if (retCode == 225) {
+          //已打开 // clearinput?
+          launch(_calculateAmount);
+        } else {
+          fail(CashMachineCheckFailure.disconnected, '$retCode: $error');
+        }
+      },
+    );
+  }
+
+  //现金机开始 打开现金机，准备开始投币
+  Future<void> startDeposit() async {
+    if (_completion.isCompleted) return;
+    if (_depositAttempts >= 5) {
+      fail(CashMachineCheckFailure.recoveryFailed,
+          'Legacy CashChanger deposit start reached five attempts');
+      return;
+    }
+    _depositAttempts++;
+    onStep?.call(CashMachineStartupStep.startingDeposit);
+    logger.info('-- startDeposit attempt $_depositAttempts/5 --');
+    // Same command and result callbacks as CashChanger.startDeposit, with the
+    // retry callback owned here so the startup attempt limit is effective.
+    final result = await CashChangerPlatform.instance.startDeposit();
+    if (_completion.isCompleted) return;
+    await CashChanger.changerResultNext(
+      resultCode: result?['code'],
+      onSuccess: () async {
+        logger.info('-- startDeposit success --');
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        launch(_calculateAmount);
+      },
+      onRetry: () async {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        launch(startDeposit);
+      },
+      showError: (String error) {
+        logger.info('-- startDeposit error: $error --');
+        fail(CashMachineCheckFailure.recoveryFailed, error);
+      },
+    );
+  }
+
+  //计算投币金额
+  Future<void> _calculateAmount() async {
+    if (_completion.isCompleted) return;
+    debugPrint("CalculateAmount 1");
+    onStep?.call(CashMachineStartupStep.checkingDepositAmount);
+    logger.info('-- calculateAmount --');
+    //int connectCount = 0;
+    //计算投币金额
+    final result = await CashChanger.depositAmount;
+    if (_completion.isCompleted) return;
+    await CashChanger.changerResultNext(
+        resultCode: result,
+        onSuccess: () async {
+          debugPrint("CalculateAmount 2");
+          logger.info('-- depositAmount success --');
+          await Future.delayed(Duration(milliseconds: 200));
+          launch(() => stopCashChanger(DepositAction.repay.index, true));
+        },
+        onRetry: () async {
+          debugPrint("CalculateAmount 3");
+          await Future<void>.delayed(Duration(milliseconds: 200));
+          launch(_calculateAmount);
+        },
+        showError: (String error) {
+          logger.info('-- depositAmount error: $error --');
+          launch(() => stopCashChanger(DepositAction.repay.index, true));
+          debugPrint("CalculateAmount error: $error");
+        });
+  }
+
+  Future<void> stopCashChanger(action, next) async {
+    if (_completion.isCompleted) return;
+    debugPrint("stopPaycube 1");
+    onStep?.call(CashMachineStartupStep.endingDeposit);
+    logger.info('-- stopCashChanger --');
+    int? result = await CashChanger.endDeposit(action);
+    if (_completion.isCompleted) return;
+    await CashChanger.changerResultNext(
+        resultCode: result,
+        onSuccess: () async {
+          debugPrint("stopPaycube 3");
+          logger.info('-- stopCashChanger success --');
+          await Future.delayed(Duration(milliseconds: 200));
+          if (next) {
+            launch(getMachineCashInfo);
+          }
+        },
+        onRetry: () async {
+          debugPrint("stopPaycube 4");
+          await Future.delayed(Duration(milliseconds: 200));
+          launch(() => stopCashChanger(action, true));
+        },
+        showError: (String error) async {
+          logger.info('-- stopCashChanger error: $error --');
+          debugPrint("stopCashChanger error: $error");
+          fail(CashMachineCheckFailure.recoveryFailed, error);
+        });
+  }
+
+  Future<void> getMachineCashInfo() async {
+    if (_completion.isCompleted) return;
+    debugPrint("getMachineCashInfo 0");
+    onStep?.call(CashMachineStartupStep.readingBalance);
+    logger.info('-- getMachineCashInfo --');
+    await CashChanger.getCashBalance(
+      onSuccess: (value) {
+        logger.info('-- getMachineCashInfo : $value --');
+      },
+      catchError: (error) {
+        debugPrint("getMachineCashInfo error: $error");
+        logger.info('-- getMachineCashInfo error: $error --');
+        fail(CashMachineCheckFailure.recoveryFailed, error);
+      },
+    );
+    complete();
+  }
+
 }

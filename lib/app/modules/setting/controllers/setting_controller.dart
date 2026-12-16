@@ -176,13 +176,8 @@ class SettingController extends GetxController with StateMixin {
   //上传现金机log
   uploadErrorLog() async {
     showEasyLoading();
-
-    var logfile = "/mnt/sdcard/Android/data/comlib/log/COMLibLog.txt";
-
     try {
-      if (Platform.isWindows) {
-        logfile = await CustomLogHandler.exportLogs();
-      }
+      final logfile = await CustomLogHandler.exportLogs();
 
       FormData formData = FormData.fromMap({
         "machineCode": machineCode,
@@ -468,6 +463,7 @@ class SettingController extends GetxController with StateMixin {
     // usbPrinter.value = await HomeServices.getUsbPrintSettingInfo();
     // debugPrint("usbPrinter = ${usbPrinter}");
     //查看机器零钱状态
+    change(null, status: RxStatus.success());
     await _getPaycubeChangeState();
   }
 
@@ -588,7 +584,7 @@ class SettingController extends GetxController with StateMixin {
       }
     }
 
-    change(null, status: RxStatus.success());
+    //change(null, status: RxStatus.success());
     //print(_menuOption);
   }
 

@@ -238,7 +238,8 @@ class ReimburseOrderView extends GetView<ReimburseOrderController> {
                 ),
 
 
-                if(itemDetail["executeMark"] == true || (itemDetail["executeMark"] == false && itemDetail["requestMessage"] != ""))
+                // Wallet eligibility is validated by the dedicated refund endpoint.
+                if(itemDetail["payChannel"] == "StoredValue" || itemDetail["executeMark"] == true || (itemDetail["executeMark"] == false && itemDetail["requestMessage"] != ""))
                   Container(
                     width: ScreenAdapter.width(190),
                     alignment: Alignment.centerRight,

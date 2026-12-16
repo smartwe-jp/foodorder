@@ -1,5 +1,8 @@
 import 'dart:io';
 
+import 'label_print_controls.dart';
+import '../../settlement/views/product_label.dart';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_auto_size_text/flutter_auto_size_text.dart';
@@ -81,7 +84,7 @@ class SystemSettingPage extends GetView<SystemSettingPageController> {
                 const SizedBox(width: 16),
 
                 IconButton(
-                  icon: const Icon(Icons.update, color: Colors.blue, size: 38),
+                  icon: const Icon(Icons.arrow_circle_down, color: Colors.blue, size: 38),
                   onPressed: () {
                     logic.showDownloadingAlert();
                   },
@@ -120,6 +123,16 @@ class SystemSettingPage extends GetView<SystemSettingPageController> {
                 showCheckout: logic.machineInfo.actuarial,
               ),
               _setMenuDirection(logic.machineInfo.systemSettingInfo),
+              Card(
+                color: Colors.white,
+                margin: const EdgeInsets.all(8),
+                child: SwitchListTile(
+                  title: _settingTitle('かんたんタッチ'),
+                  subtitle: const Text('オンにすると、指が多少ずれてもタップできます。オフにすると、スクロール操作による誤タップを防げます。'),
+                  value: logic.kioskQuickTapEnabled,
+                  onChanged: logic.setKioskQuickTapEnabled,
+                ),
+              ),
               _machineTypeArea(logic.machineInfo.systemSettingInfo),
               _allowReceiptArea(logic.machineInfo.systemSettingInfo),
               _setPrintPaperTxtSize(logic.machineInfo.systemSettingInfo),
@@ -140,6 +153,8 @@ class SystemSettingPage extends GetView<SystemSettingPageController> {
               //标题 ‘プリンター設定’
               const SizedBox(height: 16),
               _areaTitle('プリンター設定'),
+              if (Platform.isAndroid)
+                setMachinePrintSize(logic.machineInfo.machinePrintWidth),
               //如果是Windows系统，显示USB打印机设置
               if (Platform.isWindows) _usbPrinterSettingArea(logic.usbDevice),
 
@@ -914,26 +929,26 @@ class SystemSettingPage extends GetView<SystemSettingPageController> {
         'key': 'isAllow1',
         'value': settingInfo['isAllowOneYen'] ??
             settingInfo['isAllowOneyen'] ??
-            '0',
+            '1',
         'onChanged': (bool val) =>
             controller.checkIsAllowOneYen(val ? '1' : '0'),
       },
       {
         'label': '五円',
         'key': 'isAllow5',
-        'value': settingInfo['isAllow5'] ?? '0',
+        'value': settingInfo['isAllow5'] ?? true,
         'onChanged': (bool val) => controller.settingAllowCash(val, 'isAllow5', 5),
       },
       {
         'label': '五千円',
         'key': 'isAllow5000',
-        'value': settingInfo['isAllow5000'] ?? '0',
+        'value': settingInfo['isAllow5000'] ?? true,
         'onChanged': (bool val) => controller.settingAllowCash(val, 'isAllow5000', 5000),
       },
       {
         'label': '一万円',
         'key': 'isAllow10000',
-        'value': settingInfo['isAllow10000'] ?? '0',
+        'value': settingInfo['isAllow10000'] ?? true,
         'onChanged': (bool val) => controller.settingAllowCash(val, 'isAllow10000', 10000),
       },
     ];
@@ -992,17 +1007,17 @@ class SystemSettingPage extends GetView<SystemSettingPageController> {
                         ),
                         const Divider(),
                         Switch(
-                          value: item['value'] == '1',
+                          value: item['value'] == '1' || item['value'] == true,
                           onChanged: item['onChanged'],
                           activeColor: Colors.blue,
                         ),
                         Text(
-                          item['value'] == '1' ? '使える' : '使えない',
+                          (item['value'] == '1' || item['value'] == true) ? '使える' : '使えない',
                           style: TextStyle(
                             fontFamily: 'NotoSansJP',
                             fontSize: 16,
                             color:
-                            item['value'] == '1' ? Colors.blue : Colors.red,
+                            (item['value'] == '1' || item['value'] == true) ? Colors.blue : Colors.red,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
@@ -1020,6 +1035,39 @@ class SystemSettingPage extends GetView<SystemSettingPageController> {
 
 //when is windows will add a additional card for printer settings
 // only one card as other settings
+
+  Widget setMachinePrintSize(double width) {
+    final paperWidths = <double, String>{385.0: '58mm', 530.0: '80mm'};
+
+    return Card(
+      color: Colors.white,
+      margin: const EdgeInsets.all(8),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            _settingTitle('レシート用紙幅'),
+            CupertinoSegmentedControl<double>(
+              children: paperWidths.map((value, label) => MapEntry(
+                    value,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 30, vertical: 10),
+                      child: Text(label,
+                          style: const TextStyle(
+                              fontFamily: 'NotoSansJP', fontSize: 20)),
+                    ),
+                  )),
+              groupValue: paperWidths.containsKey(width) ? width : null,
+              onValueChanged: controller.updateMachinePrintWidth,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _usbPrinterSettingArea(Map usbPrinterInfo) {
     return Card(
@@ -1295,7 +1343,7 @@ class SystemSettingPage extends GetView<SystemSettingPageController> {
                   icon: const Icon(Icons.print, color: Colors.blue),
                   onPressed: () {
                     controller.printTest(SearchType.net, printIp, printPort,
-                        printType: receipt, labelWidth: labelWidth.toDouble());
+                        printType: receipt, labelWidth: labelWidth.toDouble(), labelPrinter: printer);
                   },
                 ),//SearchType.net,
             ],
@@ -1405,6 +1453,14 @@ class SystemSettingPage extends GetView<SystemSettingPageController> {
                 _setLabelPrintSize(type, receipt, labelSize),
               ],
             ),
+          if (receipt == 1)
+            LabelPrintControls(
+              printer: printer,
+              onQrSideChanged: (value) => controller.updatePrinterInfo(type, receipt, labelQrSide: value),
+              onPresetChanged: (value) => controller.updatePrinterInfo(type, receipt, labelFontPreset: value),
+              buildSample: () => controller.printService.buildProductLabel(printer, ProductLabelData.sample),
+              onPrintSample: (sample) => controller.printLabelPreview(printer, sample),
+            ),
           if (type == 11)
             _printerSwitchRow(
               'オプション',
@@ -1511,16 +1567,18 @@ class SystemSettingPage extends GetView<SystemSettingPageController> {
 
   _setLabelPrintSize(int type, int receipt, String size) {
     final _labelPrintSize = {
-      "60x30": "460x225",
+      "60x30": "450x225",
       "50x30": "384x225",
       "40x30": "300x225",
-      "60x40": "460x300",
+      "60x40": "450x300",
       "50x40": "384x300",
       "40x40": "300x300",
-      "60x50": "460x375",
+      "60x50": "450x375",
+      "60x60": "450x450",
       "50x50": "384x375",
-      "50x60": "384x460",
-      "40x50": "300x375"
+      "50x60": "384x450",
+      "40x50": "300x375",
+      "40x60": "300x450"
     };
     //size 是 value 找到对应的 key
     String? labelSizeKey = _labelPrintSize.keys.firstWhere(

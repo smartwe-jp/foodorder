@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
 import '../models/machine_activation.dart';
 import '../models/machine_capabilities.dart';
 import '../repositories/machine_activation_repository.dart';
@@ -32,6 +34,9 @@ class MachineRuntimeService {
     'checkout': false,
     'scanbuy': false,
   };
+
+  static const quickTapSettingKey = 'kioskQuickTapEnabled';
+  final kioskQuickTapEnabled = ValueNotifier<bool>(true);
 
   bool _isHydrated = false;
   String _machineCode = '';
@@ -97,6 +102,7 @@ class MachineRuntimeService {
         await Storage.getString('machineSettingManagePassword') ?? '';
     _printLogoImageData =
         await Storage.getString('smartwe_logoImageData') ?? '';
+    kioskQuickTapEnabled.value = _asBool(_systemSettings[quickTapSettingKey], fallback: true);
     _cashMachineEnabled =
         _asBool(_systemSettings['cashMachineEnabled'], fallback: true);
     if (!_cashMachineEnabled) {
@@ -141,6 +147,7 @@ class MachineRuntimeService {
 
   Future<void> updateSystemSettings(Map<String, dynamic> settings) async {
     _systemSettings = Map<String, dynamic>.from(settings);
+    kioskQuickTapEnabled.value = _asBool(_systemSettings[quickTapSettingKey], fallback: true);
     _cashMachineEnabled =
         _asBool(_systemSettings['cashMachineEnabled'], fallback: true);
     if (!_cashMachineEnabled) {
