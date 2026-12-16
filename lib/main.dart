@@ -175,18 +175,7 @@ void main() {
                     routingCallback: (value) {
                       routerCallback(value, resetTimer);
                     },
-                    builder: (context, widget) {
-                      return MediaQuery(
-                        ///设置文字大小不随系统设置改变
-                        data: MediaQuery.of(context).copyWith(
-                          textScaler: TextScaler.noScaling,
-                        ),
-                        child: KioskTapSettings(
-                          quickTapEnabled: Get.find<MachineRuntimeService>().kioskQuickTapEnabled,
-                          child: FlutterEasyLoading(child: widget),
-                        ),
-                      );
-                    },
+                    builder: buildKioskContent,
                   ));
         },
       ));
@@ -203,6 +192,16 @@ void main() {
       stackTrace: stackTrace,
     );
   });
+}
+
+Widget buildKioskContent(BuildContext context, Widget? child) {
+  return MediaQuery(
+    data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
+    child: KioskTapSettings(
+      quickTapEnabled: Get.find<MachineRuntimeService>().kioskQuickTapEnabled,
+      child: FlutterEasyLoading(child: child),
+    ),
+  );
 }
 
 void _captureUnhandledIncident({
