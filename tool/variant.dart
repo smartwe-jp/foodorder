@@ -135,7 +135,7 @@ Future<void> _runVariant(String variant, _RunOptions options) async {
       if (options.release) '--release',
       '--dart-define=APP_ENV=${options.environment}',
       '--dart-define=APP_VARIANT=$variant',
-      ..._monitoringDartDefinesFromEnvironment(),
+      ..._monitoringForRun(variant, options),
       ...options.forwardedArguments,
     ];
 
@@ -661,6 +661,24 @@ _RunOptions _parseRunOptions(List<String> arguments) {
     release: release,
     forwardedArguments: forwarded,
   );
+}
+
+List<String> _monitoringForRun(String variant, _RunOptions options) {
+  final defines = _monitoringDartDefinesFromEnvironment();
+  if (defines.isNotEmpty ||
+      variant == 'windows' ||
+      options.environment != 'dev' ||
+      options.release ||
+      options.forwardedArguments.any((arg) =>
+          arg.startsWith('--dart-define-from-file') ||
+          arg.contains('OPENOBSERVE_INGEST_'))) {
+    return defines;
+  }
+
+  final local = File('${_root.path}/.openobserve-client.local.json');
+  if (!local.existsSync()) return const [];
+  stdout.writeln('OpenObserve config: ${local.path}');
+  return ['--dart-define-from-file=${local.path}'];
 }
 
 List<String> _monitoringDartDefinesFromEnvironment() {

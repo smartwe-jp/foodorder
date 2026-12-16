@@ -4,7 +4,10 @@ set -euo pipefail
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 cd "$SCRIPT_DIR"
 
-client_config=${OPENOBSERVE_CLIENT_CONFIG:-$SCRIPT_DIR/.openobserve-client.json}
+client_config=${OPENOBSERVE_CLIENT_CONFIG:-$SCRIPT_DIR/.openobserve-client.local.json}
+if [ -z "${OPENOBSERVE_CLIENT_CONFIG:-}" ] && [ ! -f "$client_config" ]; then
+  client_config=$SCRIPT_DIR/.openobserve-client.json
+fi
 
 fail() {
   echo "Error: $*" >&2

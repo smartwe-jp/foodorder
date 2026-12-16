@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:foodorder/app/services/incident_outbox.dart';
 import 'package:hive/hive.dart';
@@ -20,6 +21,44 @@ void main() {
     await box.close();
     await Hive.deleteBoxFromDisk('test_incidents');
     await tempDirectory.delete(recursive: true);
+  });
+
+  test('keeps RenderFlex overflows local but reports other framework errors', () async {
+    final reporter = IncidentReporter(outbox);
+    for (final message in [
+      'A RenderFlex overflowed by 165 pixels on the right.',
+      'A RenderFlex overflowed by 4.7 pixels on the bottom.',
+      'RenderBox was not laid out',
+    ]) {
+      reporter.capture(
+        eventCode: 'UNHANDLED_FLUTTER_ERROR',
+        message: 'Unhandled Flutter error',
+        error: FlutterError(message),
+      );
+    }
+    await Future<void>.delayed(Duration.zero);
+    expect(outbox.all().single.error, 'RenderBox was not laid out');
+  });
+
+  test('skips queued overflow without blocking subsequent incident uploads', () async {
+    await outbox.enqueue(PendingIncident(
+      incidentId: 'overflow',
+      eventCode: 'UNHANDLED_FLUTTER_ERROR',
+      message: 'Unhandled Flutter error',
+      error: 'A RenderFlex overflowed by 165 pixels on the right.',
+      occurredAt: DateTime.now(),
+      context: const {},
+      data: const {},
+      breadcrumbs: const [],
+    ));
+    await outbox.enqueue(_incident('payment'));
+    final sent = <String>[];
+    await IncidentReporter(outbox).flush((incident) async {
+      sent.add(incident.incidentId);
+      return true;
+    });
+    expect(sent, ['payment']);
+    expect(outbox.all(), isEmpty);
   });
 
   test('persists an incident until uploader acknowledges it', () async {

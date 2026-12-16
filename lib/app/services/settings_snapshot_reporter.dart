@@ -7,6 +7,7 @@ import 'package:get/get.dart';
 import 'CustomLogerHandler.dart';
 import 'Storage.dart';
 import 'app_event_outbox.dart';
+import 'incident_sync_service.dart' show openObserveIngestUrl;
 import 'machine_runtime_service.dart';
 
 class SettingsSnapshotReporter {
@@ -50,7 +51,11 @@ class SettingsSnapshotReporter {
     if (!Get.isRegistered<MachineRuntimeService>()) return;
     final runtime = Get.find<MachineRuntimeService>();
     if (!runtime.isHydrated || runtime.machineCode.trim().isEmpty) return;
-    final machineKey = runtime.machineCode.trim();
+    // A new monitor needs an initial snapshot even when settings are unchanged.
+    final destination = openObserveIngestUrl.trim();
+    final machineKey = destination.isEmpty
+        ? runtime.machineCode.trim()
+        : '${runtime.machineCode.trim()}_${sha256.convert(utf8.encode(destination))}';
 
     final settings = await _capture(runtime);
     final canonicalSettings = _canonicalize(settings);

@@ -250,6 +250,11 @@ class IncidentOutbox {
   }
 }
 
+// FlutterError.presentError still renders these diagnostics locally.
+bool _isLayoutOverflow(String eventCode, Object? error) =>
+    eventCode == 'UNHANDLED_FLUTTER_ERROR' &&
+    error.toString().startsWith('A RenderFlex overflowed by ');
+
 class IncidentReporter {
   IncidentReporter(this.outbox);
 
@@ -314,6 +319,7 @@ class IncidentReporter {
     Object? error,
     StackTrace? stackTrace,
   }) {
+    if (_isLayoutOverflow(eventCode, error)) return;
     if (!outbox.isInitialized) {
       logE(
         message,
@@ -365,6 +371,11 @@ class IncidentReporter {
   Future<void> _flush(IncidentUploader uploader) async {
     for (final incident in outbox.pending()) {
       try {
+        // Older builds may have queued overflows while the device was offline.
+        if (_isLayoutOverflow(incident.eventCode, incident.error)) {
+          await outbox.remove(incident.incidentId);
+          continue;
+        }
         final acknowledged = await uploader(incident);
         if (acknowledged) {
           await outbox.remove(incident.incidentId);
