@@ -59,9 +59,7 @@ class SettlementView extends GetView {
                             ),
                             style: TextStyle(fontFamily: GFont.getFontFamily(),fontSize: ScreenAdapter.fontSize(30.0)),
                             obscureText: false,
-                            onChanged: (value) {
-                              //print(value);
-                            },
+                            onChanged: controller.onScanCodeChanged,
                             onSubmitted: (value) {
                               controller.doToPay();
                             },

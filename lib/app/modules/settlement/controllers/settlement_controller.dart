@@ -12,6 +12,8 @@ import 'package:foodorder/app/controllers/pos_pay_controller.dart';
 import 'package:foodorder/app/modules/settlement/controllers/settlement_controller_extension.dart';
 import 'package:foodorder/app/modules/settlement/controllers/settlement_controller_printer_extension.dart';
 import 'package:foodorder/app/modules/settlement/controllers/settlement_controller_ui_extension.dart';
+import 'package:foodorder/app/modules/settlement/scan_loading.dart';
+import 'package:foodorder/app/modules/settlement/stored_value_error.dart';
 import 'package:foodorder/app/services/CustomLogerHandler.dart';
 import 'package:foodorder/app/services/PrintInfoService.dart';
 import 'package:foodorder/app/services/scale_serial_service.dart';
@@ -131,6 +133,7 @@ class SettlementController extends GetxController with StateMixin {
 
   @override
   Future<void> onClose() async {
+    _scanLoading.stop();
     await posManager.closePos();
     if (Platform.isAndroid) {
       payCube.stopListening();
@@ -322,16 +325,48 @@ class SettlementController extends GetxController with StateMixin {
   }
   //缺少场景考虑 扫码支付手机端操作异常，但是后续又可以了，但是机器交易流程停止了，订单不正常
   //扫码支付
-  bool _storedValueInFlight = false;
+  bool _scanInFlight = false;
   bool _storedValuePaid = false;
+  late final _scanLoading = ScanLoading(
+    show: () => showEasyLoadingScan(),
+    dismiss: () => EasyLoading.dismiss(animation: false),
+    onTimeout: () {
+      // 未收到扫码枪的回车时，清除残留输入，避免拼到下一次扫码。
+      if (!_scanInFlight && !isClosed) scanQrCodeController.clear();
+    },
+  );
 
-  Future<void> _doStoredValuePay() async {
-    if (_storedValueInFlight || _storedValuePaid || isClosed) return;
+  bool get _canStartScan =>
+      !isClosed && !_scanInFlight && !_storedValuePaid &&
+      (machineInfo.paymentMethod == '2' || machineInfo.paymentMethod == '11');
+
+  void onScanCodeChanged(String value) {
+    if (!_canStartScan) return;
+    _scanLoading.onInput(value);
+  }
+
+  Future<void> doToPay() async {
+    if (!_canStartScan) return;
     final code = scanQrCodeController.text.trim();
-    if (machineInfo.machineCode.isEmpty || code.isEmpty || orderId.value.isEmpty) return;
-    _storedValueInFlight = true;
+    if (machineInfo.machineCode.isEmpty || code.isEmpty || orderId.value.isEmpty) {
+      await _scanLoading.stop();
+      return;
+    }
+    _scanLoading.onInput(code);
+    _scanInFlight = true;
+    try {
+      if (machineInfo.paymentMethod == '11') {
+        await _doStoredValuePay(code);
+      } else {
+        await _doQrPay(code);
+      }
+    } finally {
+      _scanInFlight = false;
+    }
+  }
+
+  Future<void> _doStoredValuePay(String code) async {
     paymentTimer?.cancel();
-    showEasyLoadingScan();
     try {
       final value = await request('webBootStoredValue',
         method: 'POST',
@@ -343,101 +378,80 @@ class SettlementController extends GetxController with StateMixin {
         },
         timeout: const Duration(seconds: 180),
       );
-      final response = json.decode(value.toString());
+      await _scanLoading.stop();
       if (isClosed) return;
+      final response = json.decode(value.toString());
       final data = response['data'];
       if (response['code'] == 200 && data is Map && data['result'] == true) {
         _storedValuePaid = true;
         doPrintOrderMenu(machineInfo.receiptPrintType);
       } else {
-        await _showScanCodeNoOpenDialog(3, _storedValueError(response));
+        await _showScanCodeNoOpenDialog(3, storedValueError(response));
       }
     } catch (error) {
+      await _scanLoading.stop();
       if (isClosed) return;
       String message = '';
       if (error is DioException && error.response?.data != null) {
         try {
           final body = error.response!.data;
-          message = _storedValueError(body is String ? json.decode(body) : body);
+          message = storedValueError(body is String ? json.decode(body) : body);
         } catch (_) {}
       }
       await _showScanCodeNoOpenDialog(3, message);
     } finally {
-      _storedValueInFlight = false;
       if (!_storedValuePaid && !isClosed) _startPaymentTimer();
     }
   }
 
-  String _storedValueError(dynamic response) {
-    if (response is! Map) return '';
-    final data = response['data'];
-    final candidates = [
-      if (data is Map) data['exceptionMessage'],
-      response['msg'],
-      response['message'],
-    ];
-    for (final message in candidates) {
-      if (message is String && message.trim().isNotEmpty) return message;
-    }
-    return '';
-  }
-
-  doToPay({int retryCount = 0}) {
-    if (machineInfo.paymentMethod == '11') return _doStoredValuePay();
-    //不是扫码支付直接return
-    if (machineInfo.paymentMethod != "2") return;
-    //print(scanQrCodeController.text);
-    if (machineInfo.machineCode != "" && scanQrCodeController.text != "" && orderId.value != null) {
-      //_showEasyLoading();
-      showEasyLoadingScan();
-      var formData = {
-        "auth_code": scanQrCodeController.text,
-        "machineCode": machineInfo.machineCode,
-        "orderId": orderId.value,
-        "payType":"",
-      };//print(formData);
-      request('webBootToPayv2',
-          method: 'POST',
-          parameters: formData,
-          timeout: const Duration(seconds: 180)
-      ).then((val) async {
-        var response = json.decode(val.toString());
-        if (response['code'] == 200 && response['data'].isNotEmpty) {
-          var resultData = response['data'];
-          logger.info("扫码支付返回数据：$resultData");
-          if (resultData["requestInfo"] != "") {
-            await EasyLoading.dismiss();
-            if (resultData["exceptionMessage"] == "") {
-              if (await _stopDisabledPosPayment()) return;
-              showPosEasyLoading();
-              posResultReportData.value = response['data'];
-              //检测是否需要连接socket
-              checkpayconnectSocker(questData: resultData["requestInfo"]);
-            } else {
-              _showScanCodeNoOpenDialog(3, resultData["exceptionMessage"]);
-            }
-          }else{
-            if(resultData["result"] == true){
-              doPrintOrderMenu(machineInfo.receiptPrintType);
-            }else{
-              logger.info("扫码支付失败 1 ${resultData["exceptionMessage"]}");
-              _showScanCodeNoOpenDialog(3,resultData["exceptionMessage"]);
-            }
+  Future<void> _doQrPay(String code) async {
+    try {
+      final value = await request(
+        'webBootToPayv2',
+        method: 'POST',
+        parameters: {
+          'auth_code': code,
+          'machineCode': machineInfo.machineCode,
+          'orderId': orderId.value,
+          'payType': '',
+        },
+        timeout: const Duration(seconds: 180),
+      );
+      await _scanLoading.stop();
+      if (isClosed) return;
+      final response = json.decode(value.toString());
+      if (response['code'] == 200 && response['data'].isNotEmpty) {
+        final resultData = response['data'];
+        logger.info("扫码支付返回数据：$resultData");
+        if (resultData["requestInfo"] != "") {
+          if (resultData["exceptionMessage"] == "") {
+            if (await _stopDisabledPosPayment()) return;
+            showPosEasyLoading();
+            posResultReportData.value = resultData;
+            checkpayconnectSocker(questData: resultData["requestInfo"]);
+          } else {
+            await _showScanCodeNoOpenDialog(3, resultData["exceptionMessage"]);
           }
+        } else if (resultData["result"] == true) {
+          doPrintOrderMenu(machineInfo.receiptPrintType);
         } else {
-          //扫码后超时，再继续请求后台，1秒一次 20次
-          logger.info("扫码支付失败 2 ${response['code']}");
-          _doScanCodeTimeOut();
+          logger.info("扫码支付失败 1 ${resultData["exceptionMessage"]}");
+          await _showScanCodeNoOpenDialog(3, resultData["exceptionMessage"]);
         }
-      }).catchError((e) {
-        if (e is TimeoutException) {
-            logI("doToPay DioException timeout: $e", tag: "ScanPay");
-            _showScanCodeTimeOutDialog();
-            return;
-        }
-        logI("doToPay error: $e", tag: "ScanPay");
-        _showScanCodeNoOpenDialog(3,"");
-      });
+      } else {
+        logger.info("扫码支付失败 2 ${response['code']}");
+        _doScanCodeTimeOut();
+      }
+    } catch (e) {
+      await _scanLoading.stop();
+      if (isClosed) return;
+      if (e is TimeoutException) {
+        logI("doToPay DioException timeout: $e", tag: "ScanPay");
+        _showScanCodeTimeOutDialog();
+        return;
+      }
+      logI("doToPay error: $e", tag: "ScanPay");
+      await _showScanCodeNoOpenDialog(3, "");
     }
   }
 
@@ -612,11 +626,14 @@ class SettlementController extends GetxController with StateMixin {
   }
 
   doScanCodeTimeOutLastQuery() {
+    if (!_scanInFlight) return;
     var formData = {
       "orderId": orderId.value,
     };
     request('webBootLinePayConfirm', method: 'POST', parameters: formData)
-        .then((val) {
+        .then((val) async {
+      await _scanLoading.stop();
+      if (isClosed) return;
       var response = json.decode(val.toString());
       if (response['code'] == 200 && response['data'] == true) {
         doPrintOrderMenu(machineInfo.receiptPrintType);
