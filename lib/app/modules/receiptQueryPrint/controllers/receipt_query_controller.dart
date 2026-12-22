@@ -2,6 +2,7 @@
 import 'dart:convert';
 
 import 'package:flutter/cupertino.dart';
+import 'package:foodorder/app/printing/receipt_payment.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import 'package:foodorder/app/services/HttpService.dart';
@@ -68,7 +69,7 @@ class ReceiptQueryController extends GetxController with StateMixin {
       });
   }
 
-  Future<void> getReceiptInfo(orderId) async {
+  Future<void> getReceiptInfo(orderId, {required bool storedValuePaid}) async {
     _showEasyLoading();
     var formData = {
       "orderId": orderId,
@@ -79,6 +80,7 @@ class ReceiptQueryController extends GetxController with StateMixin {
       var response = json.decode(val.toString());
       LogUtil.d(response);
       if (response !=null && response['data'] !=null) {
+        applyReceiptPayment(response['data'], storedValuePaid: storedValuePaid);
         createPrintImageController.tpPrintReceipt(response['data']);
         receiptList.value = [];
         orderIdController.text = "";

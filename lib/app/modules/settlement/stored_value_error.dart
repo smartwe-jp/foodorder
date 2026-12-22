@@ -1,3 +1,12 @@
+import 'dart:convert';
+
+// The wallet service sometimes embeds the JSON body and HTTP headers in message.
+final _walletFailure = RegExp(
+  r'wallet settlement service failed\s*:|<\d{3}\s+[^,]*,\s*\{',
+  caseSensitive: false,
+);
+final _innerMessage = RegExp(r'"message"\s*:\s*("(?:[^"\\]|\\.)*")');
+
 final _stackTrace = RegExp(
   r'\b(?:[a-zA-Z_$][\w$]*\.)*[\w$]+(?:Exception|Error)\b|'
   r'\bat\s+[\w.$]+\(|#\d+\s+[\w.$]+|Caused by:|Traceback \(most recent call last\)',
@@ -14,7 +23,16 @@ String storedValueError(dynamic response) {
     if (data is Map) data['exceptionMessage'],
   ]) {
     if (value is! String) continue;
-    final message = value.trim();
+    var message = value.trim();
+    if (_walletFailure.hasMatch(message)) {
+      final match = _innerMessage.firstMatch(message);
+      if (match == null) continue;
+      try {
+        message = (jsonDecode(match.group(1)!) as String).trim();
+      } on FormatException {
+        continue;
+      }
+    }
     if (message.isNotEmpty && !_stackTrace.hasMatch(message)) return message;
   }
   return '';

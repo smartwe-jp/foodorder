@@ -419,7 +419,10 @@ class ReceiptQueryView extends GetView<ReceiptQueryController> {
                       enableFeedback: false,
                       onTap: () {
 
-                        controller.getReceiptInfo(itemDetail["orderId"]);
+                        controller.getReceiptInfo(
+                          itemDetail["orderId"],
+                          storedValuePaid: itemDetail["payChannel"] == "StoredValue",
+                        );
 
                       },
                       child: Container(

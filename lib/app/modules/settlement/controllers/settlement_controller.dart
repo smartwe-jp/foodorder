@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:foodorder/app/printing/receipt_payment.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1077,6 +1078,7 @@ class SettlementController extends GetxController with StateMixin {
       //debugPrint("doPrintOrderMenu== $response");
       LogUtil.d(response);
       if (response['code'] == 200) {
+        applyReceiptPayment(response['data'], storedValuePaid: _storedValuePaid);
         if (response['data']["printInfo"] != null) {
             printService.printData(response['data']["printInfo"], 
             orderId: response['data']['order'] ?? "", fromSSE: false, shopName: response['data']['shopName'] ?? "");

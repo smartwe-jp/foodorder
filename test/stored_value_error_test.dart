@@ -2,6 +2,41 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:foodorder/app/modules/settlement/stored_value_error.dart';
 
 void main() {
+  test('extracts wallet message even when the HTTP headers are truncated', () {
+    expect(
+        storedValueError({
+          'code': 'BAD_REQUEST',
+          'message':
+              'the request to wallet settlement service failed:<200 OK OK,'
+                  '{"code":4103,"message":"無効な決済コードです"},'
+                  '[Date:"Fri,26 05:10:17 GMT", Server-Timing:"cfCacheStatus;',
+          'msg': '请求失败',
+        }),
+        '無効な決済コードです');
+  });
+
+  test('decodes escaped quotes and Unicode for other wallet errors', () {
+    expect(
+        storedValueError({
+          'message': r'<400 BAD_REQUEST,{"message" : "Card \"A\" \u7121効"},[]>',
+        }),
+        'Card "A" 無効');
+  });
+
+  test('never displays the HTTP wrapper if extraction fails', () {
+    const prefix =
+        'the request to wallet settlement service failed:<200 OK OK,';
+    for (final body in [
+      '{}',
+      '{"message":"',
+      r'{"message":"\q"}',
+      '{"message":" "}'
+    ]) {
+      expect(storedValueError({'message': prefix + body}), '');
+      expect(storedValueError({'message': prefix + body, 'msg': '请重试'}), '请重试');
+    }
+  });
+
   test('prefers the top-level payment message', () {
     expect(
         storedValueError({
