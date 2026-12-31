@@ -28,7 +28,17 @@ void main() {
       time: '10-08 12:30',
       qr: 'https://example.com/label-test',
     );
-    for (final data in [ProductLabelData.sample, twoLines]) {
+    const oneLine = ProductLabelData(
+      name: '弁当',
+      number: '12345',
+      index: '12-3',
+      orderType: OrderType.takeout,
+      options: 'ソース',
+      time: '10-08 12:30',
+      qr: 'https://example.com/label-test',
+    );
+    final dividerTops = <double, double>{};
+    for (final data in [ProductLabelData.sample, twoLines, oneLine]) {
       for (final size in ['375x375', '375x450']) {
         for (final width in [1080.0, 800.0]) {
           await tester.binding.setSurfaceSize(Size(width, 1920));
@@ -64,9 +74,12 @@ void main() {
           }
           final header = tester
               .widget<ProductLabelHeader>(find.byType(ProductLabelHeader));
+          final top = tester.getTopLeft(find.byType(Divider)).dy;
+          dividerTops[width] ??= top;
+          expect(top, dividerTops[width]);
           final productName = header.title as AutoSizeText;
-          expect(productName.style!.fontSize, 28);
-          expect(productName.minFontSize, 24);
+          expect(productName.style!.fontSize, 32);
+          expect(productName.minFontSize, 28);
           expect(productName.maxLines, 2);
           expect(productName.overflow, TextOverflow.ellipsis);
           expect(header.numberSize, 44);

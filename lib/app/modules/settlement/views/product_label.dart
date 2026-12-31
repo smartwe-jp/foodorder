@@ -45,10 +45,15 @@ class LabelPrintSettings {
   bool get isLegacy => preset == 'legacy';
   bool get isNarrow => width <= 300 && height >= 375;
   double get fontScale => preset == 'small' ? 0.8 : 1;
-  static const double titleBaseSize = 28;
-  static const double titleMinSize = 24;
+  static const double titleBaseSize = 32;
+  static const double titleMinSize = 28;
   static const int titleMaxLines = 2;
-  double get nameSize => math.max(titleMinSize, titleBaseSize * fontScale);
+  static const double titleLineHeight = 1.15;
+  static final double stackedTitleHeight =
+      (titleBaseSize * titleLineHeight).ceilToDouble() * titleMaxLines;
+  static const double smallTitleSize = 24;
+  double get nameSize => preset == 'small' ? smallTitleSize : titleBaseSize;
+  double get minNameSize => preset == 'small' ? smallTitleSize : titleMinSize;
   double get numberSize => 32 * fontScale;
   double get optionSize => 28 * fontScale;
   double get metadataSize => 18 * fontScale;
@@ -91,6 +96,7 @@ class ProductLabelHeader extends StatelessWidget {
   final double numberSize;
   final double? indexSize;
   final Widget title;
+  final double? titleHeight;
 
   const ProductLabelHeader({
     super.key,
@@ -100,6 +106,7 @@ class ProductLabelHeader extends StatelessWidget {
     required this.numberSize,
     this.indexSize,
     required this.title,
+    this.titleHeight,
   });
 
   static double rowHeight(double size) => (size * 1.15).ceilToDouble();
@@ -144,7 +151,7 @@ class ProductLabelHeader extends StatelessWidget {
             ),
           ]),
         ),
-        title,
+        SizedBox(height: titleHeight, child: title),
       ],
     );
   }
@@ -189,7 +196,7 @@ class _LabelText {
   TextStyle get style => TextStyle(
       fontFamily: 'NotoSansJP',
       fontSize: size,
-      height: 1.15,
+      height: LabelPrintSettings.titleLineHeight,
       color: Colors.black,
       fontWeight: bold ? FontWeight.bold : FontWeight.normal);
 
@@ -214,9 +221,10 @@ class ProductLabel extends StatelessWidget with ATempWidget {
 
   _LabelText _fit(String value, double width, double height, double preferred,
       double minimum, int maxLines,
-      {bool bold = false}) {
-    final lines =
-        math.max(1, math.min(maxLines, (height / (preferred * 1.15)).floor()));
+      {bool bold = false, bool fitAllLines = false}) {
+    final lines = fitAllLines
+        ? maxLines
+        : math.max(1, math.min(maxLines, (height / (preferred * 1.15)).floor()));
     var size = preferred;
     bool clipped;
     double measuredHeight;
@@ -247,33 +255,61 @@ class ProductLabel extends StatelessWidget with ATempWidget {
   int get _qrMetadataLines => _qrSize >= 110 ? 2 : 1;
   double get _footerHeight =>
       _showQr ? _qrSize : (data.orderId.isEmpty ? 24 : 46);
-  double get _nameHeight =>
-      settings.nameSize * 1.15 * LabelPrintSettings.titleMaxLines;
   double get _numberHeight => ProductLabelHeader.rowHeight(settings.numberSize);
-  double _optionHeight(_LabelText name) => math.max(
+  double get _bodyHeight => math.max(
       0,
       settings.height -
           (1 + LabelPrintSettings.extraTopInset) -
           (settings.isNarrow ? 18 : 0) -
-          (_showQr ? LabelPrintSettings.qrBottomInset : 10) -
-          name.height -
+          (_showQr ? LabelPrintSettings.qrBottomInset : (settings.isNarrow ? 20 : 10)) -
           _numberHeight -
           5 -
           _footerHeight);
+  double? get _titleHeight => settings.preset == 'small'
+      ? null
+      : math.min(_bodyHeight, LabelPrintSettings.stackedTitleHeight);
+
+  // Short labels have room for options alongside the QR, below the divider.
+  bool get _compactFooter => _showQr && _titleHeight != null &&
+      _bodyHeight - _titleHeight! < settings.optionSize * 1.15 &&
+      data.options.isNotEmpty;
+
   _LabelText get _name => _fit(
       data.name,
       _contentWidth,
-      _nameHeight,
+      _titleHeight ?? _bodyHeight,
       settings.nameSize,
-      LabelPrintSettings.titleMinSize,
+      settings.minNameSize,
       LabelPrintSettings.titleMaxLines,
+      fitAllLines: true,
       bold: true);
   _LabelText? _options(_LabelText name) {
-    final height = _optionHeight(name);
+    if (_compactFooter) {
+      return _fit(data.options, _qrTextWidth, 32, settings.optionSize, 26, 1);
+    }
+    final height = _bodyHeight - (_titleHeight ?? name.height);
     final minimum = settings.optionSize - 2 * settings.fontScale;
     if (data.options.isEmpty || height < minimum * 1.15) return null;
     return _fit(data.options, _contentWidth, height, settings.optionSize,
         minimum, 100);
+  }
+
+  Widget _compactQrDetails(_LabelText name) {
+    final details = [data.orderId, data.time].where((s) => s.isNotEmpty).join('  ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _options(name)!.widget,
+        for (final text in [data.shopName, details])
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: _LabelText(text, settings.metadataSize, 1, false, false).widget,
+            ),
+          ),
+      ],
+    );
   }
 
   List<String> get warnings {
@@ -297,6 +333,7 @@ class ProductLabel extends StatelessWidget with ATempWidget {
       index: data.index,
       numberSize: settings.numberSize,
       title: name.widget,
+      titleHeight: _titleHeight,
     );
     return SizedBox(
         width: settings.width.toDouble(),
@@ -320,7 +357,7 @@ class ProductLabel extends StatelessWidget with ATempWidget {
                                   Expanded(
                                       child: SizedBox(
                                           width: double.infinity,
-                                          child: _options(name)?.widget)),
+                                          child: _compactFooter ? null : _options(name)?.widget)),
                                   SizedBox(
                                       height: _footerHeight,
                                       child: Row(
@@ -336,7 +373,9 @@ class ProductLabel extends StatelessWidget with ATempWidget {
                                           const SizedBox(width: 6)
                                         ],
                                         Expanded(
-                                            child: Column(
+                                            child: _compactFooter
+                                                ? _compactQrDetails(name)
+                                                : Column(
                                                 mainAxisAlignment:
                                                     MainAxisAlignment.end,
                                                 crossAxisAlignment:

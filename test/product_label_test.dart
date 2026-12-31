@@ -142,7 +142,7 @@ void main() {
           expect(title.left, paper.left + 6);
           expect(title.right, paper.right - 6);
           expect(tester.widget<Text>(find.text('弁当')).maxLines, 2);
-          expect(tester.widget<Text>(find.text('弁当')).style!.fontSize, 28);
+          expect(tester.widget<Text>(find.text('弁当')).style!.fontSize, 32);
           expect(tester.widget<Text>(number).style!.fontSize, 32);
           expect(tester.widget<Text>(find.text('2-1')).style!.fontSize, 32);
         }
@@ -174,12 +174,46 @@ void main() {
       expect(number.bottom, lessThanOrEqualTo(title.top));
       expect(index.bottom, lessThanOrEqualTo(title.top));
       expect(title.width, 213);
-      expect(settings.nameSize, closeTo(preset == 'small' ? 24 : 28, .001));
+      expect(settings.nameSize, closeTo(preset == 'small' ? 24 : 32, .001));
       expect(tester.takeException(), isNull);
     }
   });
 
-  testWidgets('stacked titles respect the minimum of 24 before truncating at two lines',
+  testWidgets('standard divider stays fixed for one and two title lines',
+      (tester) async {
+    for (final size in ['300x225', '300x375']) {
+      for (final qr in [false, true]) {
+        double? dividerTop;
+        for (final name in ['弁当', '弁当\n大盛り', '商品名' * 30]) {
+          final label = ProductLabel(
+            settings: LabelPrintSettings.fromPrinter({
+              'labelSize': size,
+              'labelFontPreset': 'standard',
+              'printOptionCode': qr,
+            }),
+            data: ProductLabelData(
+              name: name,
+              number: '12345',
+              options: 'ソース',
+              index: '12-3',
+              time: '12:30',
+              orderId: 'TEST-12345',
+              shopName: 'テスト店舗',
+              qr: 'https://example.com/label-test',
+            ),
+          );
+          await tester.pumpWidget(MaterialApp(home: Center(child: label)));
+          final top = tester.getTopLeft(find.byType(Divider)).dy;
+          dividerTop ??= top;
+          expect(top, dividerTop);
+          expect(find.text('ソース'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+      }
+    }
+  });
+
+  testWidgets('stacked titles respect the preset minimum before truncating at two lines',
       (tester) async {
     for (final preset in ['small', 'standard']) {
       final label = ProductLabel(
@@ -195,7 +229,7 @@ void main() {
       );
       await tester.pumpWidget(MaterialApp(home: Center(child: label)));
       final title = tester.widget<Text>(find.text(label.data.name));
-      expect(title.style!.fontSize, 24);
+      expect(title.style!.fontSize, preset == 'small' ? 24 : 28);
       expect(title.maxLines, 2);
       expect(title.overflow, TextOverflow.ellipsis);
       expect(label.warnings.any((warning) => warning.contains('商品名')), isTrue);
