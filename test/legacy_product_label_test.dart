@@ -85,6 +85,8 @@ void main() {
           expect(header.numberSize, 44);
           expect(header.indexSize, 40);
           final title = tester.getRect(find.byWidget(header.title));
+          expect(title.center.dy, closeTo(top - header.titleHeight! / 2, .001));
+          if (data == oneLine) expect(title.height, lessThan(header.titleHeight!));
           expect(title.width,
               closeTo(tester.getSize(find.byWidget(header)).width, .001));
           for (final item in [

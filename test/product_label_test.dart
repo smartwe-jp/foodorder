@@ -206,6 +206,11 @@ void main() {
           final top = tester.getTopLeft(find.byType(Divider)).dy;
           dividerTop ??= top;
           expect(top, dividerTop);
+          final header = tester.widget<ProductLabelHeader>(
+              find.byType(ProductLabelHeader));
+          final title = tester.getRect(find.text(name));
+          expect(title.center.dy, closeTo(top - header.titleHeight! / 2, .001));
+          if (name == '弁当') expect(title.height, lessThan(header.titleHeight!));
           expect(find.text('ソース'), findsOneWidget);
           expect(tester.takeException(), isNull);
         }

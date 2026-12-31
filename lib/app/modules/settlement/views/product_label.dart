@@ -151,7 +151,16 @@ class ProductLabelHeader extends StatelessWidget {
             ),
           ]),
         ),
-        SizedBox(height: titleHeight, child: title),
+        if (titleHeight == null)
+          title
+        else
+          SizedBox(
+            height: titleHeight,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: SizedBox(width: double.infinity, child: title),
+            ),
+          ),
       ],
     );
   }

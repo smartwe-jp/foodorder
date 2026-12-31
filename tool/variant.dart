@@ -310,6 +310,24 @@ String _composeVariantManifest(
 }) {
   _validateVariantOverlay(variant, overlayContents);
 
+  final overlayLines = overlayContents.split(RegExp(r'\r?\n'));
+  final overlayDependenciesStart = overlayLines.indexWhere(
+    (line) => RegExp(r'^dependencies\s*:').hasMatch(line),
+  );
+  final dependencyLines = overlayLines
+      .skip(overlayDependenciesStart + 1)
+      .where((line) => line.trim().isNotEmpty)
+      .toList(growable: false);
+  return _replacePlatformDependencies(rootContents, dependencyLines);
+}
+
+// Only PayCube dependencies belong to the variant runner. A stale snapshot
+// may predate edits to the version or any other part of the manifest.
+String _replacePlatformDependencies(
+  String rootContents,
+  List<String> dependencyLines, {
+  List<String>? removed,
+}) {
   final root = loadYaml(rootContents);
   if (root is! YamlMap || root['dependencies'] is! YamlMap) {
     _fail('Root pubspec.yaml must contain a dependencies map.');
@@ -351,18 +369,11 @@ String _composeVariantManifest(
       }
       blockEnd++;
     }
+    removed?.insertAll(0, lines.sublist(index, blockEnd));
     lines.removeRange(index, blockEnd);
     dependenciesEnd -= blockEnd - index;
   }
 
-  final overlayLines = overlayContents.split(RegExp(r'\r?\n'));
-  final overlayDependenciesStart = overlayLines.indexWhere(
-    (line) => RegExp(r'^dependencies\s*:').hasMatch(line),
-  );
-  final dependencyLines = overlayLines
-      .skip(overlayDependenciesStart + 1)
-      .where((line) => line.trim().isNotEmpty)
-      .toList(growable: false);
   lines.insertAll(dependenciesEnd, dependencyLines);
 
   final result = lines.join(lineEnding);
@@ -530,6 +541,26 @@ Future<bool> _isProcessRunning(int processId) async {
   }
 }
 
+void _restoreManifest(File destination, File backup) {
+  final original = backup.readAsStringSync();
+  final current = destination.readAsStringSync();
+  if (current == original) return;
+
+  final originalDeps = <String>[];
+  _replacePlatformDependencies(original, const [], removed: originalDeps);
+  final currentDeps = <String>[];
+  final merged = _replacePlatformDependencies(
+    current,
+    originalDeps,
+    removed: currentDeps,
+  );
+
+  // Restore the exact original formatting when only the overlay changed.
+  final unedited = _replacePlatformDependencies(original, currentDeps) == current;
+  if (!unedited && currentDeps.join('\n') == originalDeps.join('\n')) return;
+  destination.writeAsStringSync(unedited ? original : merged, flush: true);
+}
+
 Future<void> _restoreBackup({required bool refreshPackages}) async {
   if (!_backupDirectory.existsSync()) {
     stdout.writeln('No variant backup found. Nothing to restore.');
@@ -544,13 +575,20 @@ Future<void> _restoreBackup({required bool refreshPackages}) async {
   final metadata = (jsonDecode(metadataFile.readAsStringSync()) as List)
       .cast<Map<String, dynamic>>();
 
-  void restoreFiles() {
+  void restoreFiles({bool skipManifest = false}) {
     for (var index = 0; index < metadata.length; index++) {
       final entry = metadata[index];
       final destination = File('${_root.path}/${entry['path']}');
       final existed = entry['exists'] as bool;
       final backup = File('${_backupDirectory.path}/files/$index');
 
+      if (entry['path'] == 'pubspec.yaml') {
+        if (skipManifest) continue;
+        if (existed && destination.existsSync()) {
+          _restoreManifest(destination, backup);
+          continue;
+        }
+      }
       if (existed) {
         destination.parent.createSync(recursive: true);
         backup.copySync(destination.path);
@@ -574,8 +612,8 @@ Future<void> _restoreBackup({required bool refreshPackages}) async {
     }
   } finally {
     // pub get may rewrite generated registrants or throw before returning.
-    // Always restore the exact pre-run snapshot one final time.
-    restoreFiles();
+    // pub get does not own pubspec.yaml. Keep any edits made during refresh.
+    restoreFiles(skipManifest: true);
     _backupDirectory.deleteSync(recursive: true);
     stdout.writeln('Restored the original pubspec and plugin state.');
   }
