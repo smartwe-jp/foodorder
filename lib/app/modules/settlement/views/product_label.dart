@@ -45,7 +45,11 @@ class LabelPrintSettings {
   bool get isLegacy => preset == 'legacy';
   bool get isNarrow => width <= 300 && height >= 375;
   double get fontScale => preset == 'small' ? 0.8 : 1;
-  double get nameSize => 32 * fontScale;
+  static const double titleBaseSize = 28;
+  static const double titleMinSize = 18;
+  static const int titleMaxLines = 2;
+  double get nameSize => titleBaseSize * fontScale;
+  double get numberSize => 32 * fontScale;
   double get optionSize => 28 * fontScale;
   double get metadataSize => 18 * fontScale;
   bool get supportsQr => width >= 225 && height >= 225;
@@ -62,12 +66,12 @@ enum OrderType {
 }
 
 /// Adds an optional leading column beside the complete original header.
-class ProductLabelHeader extends StatelessWidget {
+class ThreeColumnLabelHeader extends StatelessWidget {
   static const double symbolSize = 48;
   static const double gap = 3;
   final OrderType type;
   final Widget content;
-  const ProductLabelHeader(this.type, this.content, {super.key});
+  const ThreeColumnLabelHeader(this.type, this.content, {super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -77,6 +81,72 @@ class ProductLabelHeader extends StatelessWidget {
       const SizedBox(width: gap),
       Expanded(child: content),
     ]);
+  }
+}
+
+class ProductLabelHeader extends StatelessWidget {
+  final OrderType type;
+  final String number;
+  final String index;
+  final double numberSize;
+  final double? indexSize;
+  final Widget title;
+
+  const ProductLabelHeader({
+    super.key,
+    required this.type,
+    required this.number,
+    required this.index,
+    required this.numberSize,
+    this.indexSize,
+    required this.title,
+  });
+
+  static double rowHeight(double size) => (size * 1.15).ceilToDouble();
+
+  Widget _identifier(String value, double size, Alignment alignment) =>
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: alignment,
+        child: Text(value,
+            maxLines: 1,
+            textScaler: TextScaler.noScaling,
+            style: TextStyle(
+                fontFamily: 'NotoSansJP',
+                fontSize: size,
+                height: 1.15,
+                color: Colors.black,
+                fontWeight: FontWeight.bold)),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final height = rowHeight(numberSize);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: height,
+          child: Row(children: [
+            if (type != OrderType.shopin) ...[
+              Icon(type.icon, size: height, color: Colors.black),
+              const SizedBox(width: 3),
+            ],
+            Expanded(
+              flex: 65,
+              child: _identifier('# $number', numberSize, Alignment.centerLeft),
+            ),
+            const SizedBox(width: 4),
+            Expanded(
+              flex: 35,
+              child: _identifier(index, indexSize ?? numberSize, Alignment.centerRight),
+            ),
+          ]),
+        ),
+        title,
+      ],
+    );
   }
 }
 
@@ -112,7 +182,9 @@ class _LabelText {
   final int lines;
   final bool clipped;
   final bool bold;
-  const _LabelText(this.value, this.size, this.lines, this.clipped, this.bold);
+  final double height;
+  const _LabelText(this.value, this.size, this.lines, this.clipped, this.bold,
+      {this.height = 0});
 
   TextStyle get style => TextStyle(
       fontFamily: 'NotoSansJP',
@@ -147,6 +219,7 @@ class ProductLabel extends StatelessWidget with ATempWidget {
         math.max(1, math.min(maxLines, (height / (preferred * 1.15)).floor()));
     var size = preferred;
     bool clipped;
+    double measuredHeight;
     do {
       final text = _LabelText(value, size, lines, false, bold);
       final painter = TextPainter(
@@ -154,12 +227,13 @@ class ProductLabel extends StatelessWidget with ATempWidget {
           textDirection: TextDirection.ltr,
           maxLines: lines)
         ..layout(maxWidth: width);
-      clipped = painter.didExceedMaxLines || painter.height > height;
+      measuredHeight = painter.height;
+      clipped = painter.didExceedMaxLines || measuredHeight > height;
       painter.dispose();
       if (!clipped || size <= minimum) break;
       size = math.max(minimum, size - 1);
     } while (true);
-    return _LabelText(value, size, lines, clipped, bold);
+    return _LabelText(value, size, lines, clipped, bold, height: measuredHeight);
   }
 
   // Fixed budgets keep long titles or metadata from pushing options off paper.
@@ -172,91 +246,58 @@ class ProductLabel extends StatelessWidget with ATempWidget {
   double get _qrTextWidth => _contentWidth - _qrSize - 6;
   int get _qrMetadataLines => _qrSize >= 110 ? 2 : 1;
   double get _footerHeight =>
-      _showQr ? _qrSize + 4 : (data.orderId.isEmpty ? 24 : 46);
+      _showQr ? _qrSize : (data.orderId.isEmpty ? 24 : 46);
   double get _nameHeight =>
-      settings.nameSize * 1.15 * (settings.isNarrow ? 3 : 2);
-  double get _numberHeight => settings.isNarrow ? settings.nameSize * 1.15 : 0;
-  double get _optionHeight => math.max(0,
-      settings.height - LabelPrintSettings.extraTopInset - (_showQr ? LabelPrintSettings.qrBottomInset + 1 + (settings.isNarrow ? 18 : 0) : 12) - _nameHeight - _numberHeight - 5 - _footerHeight);
-  double get _headerWidth => _contentWidth - (data.orderType == OrderType.shopin
-      ? 0 : ProductLabelHeader.symbolSize + ProductLabelHeader.gap);
+      settings.nameSize * 1.15 * LabelPrintSettings.titleMaxLines;
+  double get _numberHeight => ProductLabelHeader.rowHeight(settings.numberSize);
+  double _optionHeight(_LabelText name) => math.max(
+      0,
+      settings.height -
+          (1 + LabelPrintSettings.extraTopInset) -
+          (settings.isNarrow ? 18 : 0) -
+          (_showQr ? LabelPrintSettings.qrBottomInset : 10) -
+          name.height -
+          _numberHeight -
+          5 -
+          _footerHeight);
   _LabelText get _name => _fit(
       data.name,
-      settings.isNarrow ? _headerWidth : _headerWidth * .68,
+      _contentWidth,
       _nameHeight,
       settings.nameSize,
-      settings.nameSize - 4 * settings.fontScale,
-      settings.isNarrow ? 3 : 2,
+      LabelPrintSettings.titleMinSize,
+      LabelPrintSettings.titleMaxLines,
       bold: true);
-  _LabelText get _options => _fit(data.options, _contentWidth, _optionHeight,
-      settings.optionSize, settings.optionSize - 2 * settings.fontScale, 100);
+  _LabelText? _options(_LabelText name) {
+    final height = _optionHeight(name);
+    final minimum = settings.optionSize - 2 * settings.fontScale;
+    if (data.options.isEmpty || height < minimum * 1.15) return null;
+    return _fit(data.options, _contentWidth, height, settings.optionSize,
+        minimum, 100);
+  }
 
-  List<String> get warnings => [
-        if (_name.clipped) '商品名が省略されています。',
-        if (data.options.isNotEmpty &&
-            (_optionHeight < settings.optionSize * 1.15 || _options.clipped))
-          'オプションが省略されています。小さい文字または大きいラベルを選択してください。',
-        if (settings.printQr && data.qr.isNotEmpty && !settings.supportsQr)
-          'このサイズはQRコードに対応していません。',
-      ];
+  List<String> get warnings {
+    final name = _name;
+    final options = _options(name);
+    return [
+      if (name.clipped) '商品名が省略されています。',
+      if (data.options.isNotEmpty && (options == null || options.clipped))
+        'オプションが省略されています。小さい文字または大きいラベルを選択してください。',
+      if (settings.printQr && data.qr.isNotEmpty && !settings.supportsQr)
+        'このサイズはQRコードに対応していません。',
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
-    final numberWidth =
-        settings.isNarrow ? _headerWidth * .65 : _headerWidth * .32;
-    final number = _fit(
-        '# ${data.number}',
-        numberWidth,
-        settings.nameSize * 1.15,
-        settings.nameSize,
-        settings.nameSize - 4 * settings.fontScale,
-        1,
-        bold: true);
-    final numbered = FittedBox(fit: BoxFit.scaleDown, child: number.widget);
-    final index = _fit(
-        data.index,
-        settings.isNarrow ? _headerWidth * .35 : numberWidth,
-        settings.nameSize * 1.15,
-        settings.nameSize,
-        settings.nameSize - 4 * settings.fontScale,
-        1,
-        bold: true);
-    final header = settings.isNarrow
-        ? Column(mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(
-                height: _numberHeight,
-                child: Row(children: [
-                Expanded(
-                      flex: 65,
-                      child: Align(
-                          alignment: Alignment.centerRight,
-                          child: numbered)),
-                  Expanded(
-                      flex: 35,
-                      child: Align(
-                          alignment: Alignment.centerRight,
-                          child: index.widget))
-
-                ])),
-              _name.widget
-          ])
-        : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(flex: 68, child: _name.widget),
-              Expanded(
-                  flex: 32,
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Align(
-                            alignment: Alignment.centerRight,
-                            child: numbered),
-                        Align(
-                            alignment: Alignment.centerRight,
-                            child: index.widget),
-                      ]))
-
-            ]);
+    final name = _name;
+    final header = ProductLabelHeader(
+      type: data.orderType,
+      number: data.number,
+      index: data.index,
+      numberSize: settings.numberSize,
+      title: name.widget,
+    );
     return SizedBox(
         width: settings.width.toDouble(),
         height: settings.height.toDouble(),
@@ -273,16 +314,13 @@ class ProductLabel extends StatelessWidget with ATempWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   if (settings.isNarrow) const SizedBox(height:18),
-                                  ProductLabelHeader(data.orderType, header),
+                                  header,
                                   const Divider(height: 2, thickness: 2, color: Colors.black),
                                   const SizedBox(height: 3),
                                   Expanded(
                                       child: SizedBox(
                                           width: double.infinity,
-                                          child: _optionHeight >=
-                                                  settings.optionSize * 1.15
-                                              ? _options.widget
-                                              : const SizedBox.shrink())),
+                                          child: _options(name)?.widget)),
                                   SizedBox(
                                       height: _footerHeight,
                                       child: Row(

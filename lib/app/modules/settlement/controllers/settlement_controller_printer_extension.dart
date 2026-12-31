@@ -682,7 +682,7 @@ class PrintService extends GetxService {
                 minHeight: 60,
                 // maxHeight: 100, // 先去掉，避免总被顶到上限
               ),
-              child: ProductLabelHeader(orderType, Row(
+              child: ThreeColumnLabelHeader(orderType, Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: CrossAxisAlignment.end, 
                 children: [
@@ -804,17 +804,6 @@ class PrintService extends GetxService {
     {OrderType orderType = OrderType.shopin, bool qrOnRight = false}
   ) {
     final showQr = extend1qr.isNotEmpty && printOptionCode;
-    final title = Text(
-                name,
-                maxLines: 2,
-                textAlign: TextAlign.left,
-                style: TextStyle(
-                  fontSize: 32,
-                  color: Colors.black,
-                  fontWeight: FontWeight.bold,
-                ),
-                overflow: TextOverflow.ellipsis, // 超出部分显示省略号
-              );
     return LabelConstrainedBox(
       Transform(
         transform: Matrix4.rotationZ(rotate ? pi : 0.0),
@@ -825,40 +814,22 @@ class PrintService extends GetxService {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ProductLabelHeader(orderType, Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Flexible(child: Text(
-                    ' # ' + number,
-                    textAlign: TextAlign.right,
-                    maxLines: 1,
-                    style: TextStyle(
-                      fontSize: 44,
-                      color: const ui.Color.fromARGB(255, 42, 29, 29),
-                      fontWeight: FontWeight.bold,
-                    ),
-                    overflow: TextOverflow.ellipsis, // 超出部分显示省略号
-                  )),
-                  Text(
-                    index,
-                    textAlign: TextAlign.right,
-                    maxLines: 1,
-                    style: TextStyle(
-                      fontSize: 40,
-                      color: Colors.black,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    overflow: TextOverflow.ellipsis, // 超出部分显示省略号
-                  ),
-                ],
+              ProductLabelHeader(
+                type: orderType,
+                number: number,
+                index: index,
+                numberSize: 44,
+                indexSize: 40,
+                title: AutoSizeText(name,
+                    minFontSize: LabelPrintSettings.titleMinSize,
+                    maxLines: LabelPrintSettings.titleMaxLines,
+                    textAlign: TextAlign.left,
+                    style: const TextStyle(
+                        fontSize: LabelPrintSettings.titleBaseSize,
+                        color: Colors.black,
+                        fontWeight: FontWeight.bold),
+                    overflow: TextOverflow.ellipsis),
               ),
-              title,
-              ])),
               const Divider(height: 2, thickness: 2, color: Colors.black),
               const SizedBox(height: 7),
               Expanded(
@@ -883,37 +854,24 @@ class PrintService extends GetxService {
                           barcode: Barcode.qrCode(),
                           data: extend1qr,
                         )),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        shopName,
-                        textAlign: TextAlign.right,
-                        style: TextStyle(
-                          fontSize: 22,
-                          color: Colors.black,
-                          fontWeight: FontWeight.bold,
-                        ),
+                  Expanded(
+                    child: FittedBox(
+                      alignment: Alignment.bottomRight,
+                      fit: BoxFit.scaleDown,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          for (final value in [shopName, time, orderId])
+                            Text(value,
+                                textAlign: TextAlign.right,
+                                style: const TextStyle(
+                                  fontSize: 22,
+                                  color: Colors.black,
+                                  fontWeight: FontWeight.bold,
+                                )),
+                        ],
                       ),
-                      Text(
-                        time,
-                        textAlign: TextAlign.right,
-                        style: TextStyle(
-                          fontSize: 22,
-                          color: Colors.black,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      Text(
-                        orderId,
-                        textAlign: TextAlign.right,
-                        style: TextStyle(
-                          fontSize: 22,
-                          color: Colors.black,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ],
               ),

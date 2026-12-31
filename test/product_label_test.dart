@@ -103,7 +103,7 @@ void main() {
     }
   });
 
-  testWidgets('optional icon column precedes the complete original header on wide and narrow labels',
+  testWidgets('all labels put the icon beside the numbers above the title',
       (tester) async {
     for (final size in ['300x225', '225x460']) {
       for (final entry in {
@@ -130,23 +130,76 @@ void main() {
           final rect = tester.getRect(find.byIcon(icon));
           final title = tester.getRect(find.text('弁当'));
           final paper = tester.getRect(find.byType(ProductLabel));
-          expect(rect.width, 48);
-          expect(rect.bottom, closeTo(tester.getRect(find.byType(ProductLabelHeader)).bottom, .001));
-          expect(rect.left, paper.left + 6);
-          expect(rect.right, lessThan(tester.getRect(find.text('2-1')).left));
-          expect(title.left - rect.right, closeTo(3, .001));
-          expect(symbol.shadows, isNull);
           final orderNumber = tester.getRect(number);
-          expect(rect.overlaps(orderNumber), isFalse);
-          if (size == '225x460') {
-            expect(orderNumber.bottom, lessThanOrEqualTo(title.top));
-            expect(rect.right, lessThan(orderNumber.left));
-          } else {
-            expect(rect.right, lessThan(orderNumber.left));
-          }
+          final index = tester.getRect(find.text('2-1'));
+          expect(rect.left, paper.left + 6);
+          expect(rect.right, lessThanOrEqualTo(orderNumber.left));
+          expect(rect.right, lessThan(index.left));
+          expect(symbol.shadows, isNull);
+          expect(rect.bottom, lessThanOrEqualTo(title.top));
+          expect(orderNumber.bottom, lessThanOrEqualTo(title.top));
+          expect(index.bottom, lessThanOrEqualTo(title.top));
+          expect(title.left, paper.left + 6);
+          expect(title.right, paper.right - 6);
+          expect(tester.widget<Text>(find.text('弁当')).maxLines, 2);
+          expect(tester.widget<Text>(find.text('弁当')).style!.fontSize, 28);
+          expect(tester.widget<Text>(number).style!.fontSize, 32);
+          expect(tester.widget<Text>(find.text('2-1')).style!.fontSize, 32);
         }
         expect(tester.takeException(), isNull);
       }
+    }
+  });
+
+  testWidgets('stacked header fits long numbers and two full-width title lines',
+      (tester) async {
+    for (final preset in ['small', 'standard']) {
+      final settings = LabelPrintSettings.fromPrinter(
+          {'labelSize': '225x460', 'labelFontPreset': preset});
+      const data = ProductLabelData(
+        name: '商品名\n二行目',
+        number: '1234567890',
+        index: '120-100',
+        orderType: OrderType.takeout,
+        options: '',
+        time: '12:30',
+      );
+      await tester.pumpWidget(MaterialApp(
+          home: Center(child: ProductLabel(settings: settings, data: data))));
+      final number = tester.getRect(find.text('# ${data.number}'));
+      final index = tester.getRect(find.text(data.index));
+      final title = tester.getRect(find.text(data.name));
+      expect(number.right, lessThanOrEqualTo(index.left + .001));
+      expect(index.right, lessThanOrEqualTo(title.right + .001));
+      expect(number.bottom, lessThanOrEqualTo(title.top));
+      expect(index.bottom, lessThanOrEqualTo(title.top));
+      expect(title.width, 213);
+      expect(settings.nameSize, closeTo(preset == 'small' ? 22.4 : 28, .001));
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('stacked titles shrink to 18 before truncating at two lines',
+      (tester) async {
+    for (final preset in ['small', 'standard']) {
+      final label = ProductLabel(
+        settings: LabelPrintSettings.fromPrinter(
+            {'labelSize': '300x225', 'labelFontPreset': preset}),
+        data: ProductLabelData(
+          name: '商品名' * 30,
+          number: '12345',
+          options: '',
+          index: '12-3',
+          time: '12:30',
+        ),
+      );
+      await tester.pumpWidget(MaterialApp(home: Center(child: label)));
+      final title = tester.widget<Text>(find.text(label.data.name));
+      expect(title.style!.fontSize, 18);
+      expect(title.maxLines, 2);
+      expect(title.overflow, TextOverflow.ellipsis);
+      expect(label.warnings.any((warning) => warning.contains('商品名')), isTrue);
+      expect(tester.takeException(), isNull);
     }
   });
 
