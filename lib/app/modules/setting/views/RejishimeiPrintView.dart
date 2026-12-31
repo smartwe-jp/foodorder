@@ -329,19 +329,21 @@ class RejishimePrintViewState extends State<PrintView> {
               )),
         ),
 
-        // Container(
-        //   margin: EdgeInsets.only(top: 20, left: 40, right: 40),
-        //   height: 2,
-        //   color: Colors.black,
-        // ),
 
-        // if (printInfo['cashInfo'] != null &&
-        //     (printInfo['cashInfo'] is Map && !printInfo['cashInfo'].isEmpty))
-        //   _normalTitle("釣銭機情報"),
 
-        // if (printInfo['cashInfo'] != null &&
-        //     (printInfo['cashInfo'] is Map && !printInfo['cashInfo'].isEmpty))
-        //   _cashInfoTable(printInfo['cashInfo']),
+        if (_printInfo['cashInfo'] != null && Platform.isAndroid &&
+            (_printInfo['cashInfo'] is Map && !_printInfo['cashInfo'].isEmpty))
+          ...[
+            Container(
+              margin: EdgeInsets.only(top: 20),
+              height: 2,
+              color: Colors.black,
+            ),
+          _normalTitle("釣銭機情報"),
+          _cashInfoTable(_printInfo['cashInfo']),
+            _normalSmallTitle("※ご参考までに", alignment: Alignment.centerRight),
+
+        ]
 
         // if (printInfo['cashInfoGlory'] != null &&
         //     (printInfo['cashInfoGlory'] is Map &&
@@ -369,6 +371,24 @@ class RejishimePrintViewState extends State<PrintView> {
                 fontFamily: GFont.getFontFamily(),
                 color: Colors.black,
                 fontWeight: FontWeight.w500),
+            textAlign: TextAlign.center,
+          ),
+        ));
+  }
+
+  Widget _normalSmallTitle(String title, {alignment = Alignment.center}) {
+    return Container(
+        alignment: alignment,
+        margin: EdgeInsets.only(top: 20),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: Text(
+            title,
+            style: TextStyle(
+                fontSize: ScreenAdapter.fontSize(20),
+                fontFamily: GFont.getFontFamily(),
+                color: Colors.black,
+                fontWeight: FontWeight.w400),
             textAlign: TextAlign.center,
           ),
         ));
