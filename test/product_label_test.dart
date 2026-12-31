@@ -14,12 +14,12 @@ void main() {
     expect(invalid.isLegacy, isTrue);
   });
 
-  test('small fonts are 80 percent of standard and previous large migrates',
+  test('small fonts respect the title minimum and previous large migrates',
       () {
     final small = LabelPrintSettings.fromPrinter({'labelFontPreset': 'small'});
     final standard =
         LabelPrintSettings.fromPrinter({'labelFontPreset': 'standard'});
-    expect(small.nameSize, closeTo(standard.nameSize * .8, .0001));
+    expect(small.nameSize, 24);
     expect(small.optionSize, closeTo(standard.optionSize * .8, .0001));
     expect(small.metadataSize, closeTo(standard.metadataSize * .8, .0001));
     expect(LabelPrintSettings.fromPrinter({'labelFontPreset': 'large'}).preset,
@@ -174,12 +174,12 @@ void main() {
       expect(number.bottom, lessThanOrEqualTo(title.top));
       expect(index.bottom, lessThanOrEqualTo(title.top));
       expect(title.width, 213);
-      expect(settings.nameSize, closeTo(preset == 'small' ? 22.4 : 28, .001));
+      expect(settings.nameSize, closeTo(preset == 'small' ? 24 : 28, .001));
       expect(tester.takeException(), isNull);
     }
   });
 
-  testWidgets('stacked titles shrink to 18 before truncating at two lines',
+  testWidgets('stacked titles respect the minimum of 24 before truncating at two lines',
       (tester) async {
     for (final preset in ['small', 'standard']) {
       final label = ProductLabel(
@@ -195,7 +195,7 @@ void main() {
       );
       await tester.pumpWidget(MaterialApp(home: Center(child: label)));
       final title = tester.widget<Text>(find.text(label.data.name));
-      expect(title.style!.fontSize, 18);
+      expect(title.style!.fontSize, 24);
       expect(title.maxLines, 2);
       expect(title.overflow, TextOverflow.ellipsis);
       expect(label.warnings.any((warning) => warning.contains('商品名')), isTrue);

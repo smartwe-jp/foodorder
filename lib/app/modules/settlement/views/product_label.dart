@@ -46,9 +46,9 @@ class LabelPrintSettings {
   bool get isNarrow => width <= 300 && height >= 375;
   double get fontScale => preset == 'small' ? 0.8 : 1;
   static const double titleBaseSize = 28;
-  static const double titleMinSize = 18;
+  static const double titleMinSize = 24;
   static const int titleMaxLines = 2;
-  double get nameSize => titleBaseSize * fontScale;
+  double get nameSize => math.max(titleMinSize, titleBaseSize * fontScale);
   double get numberSize => 32 * fontScale;
   double get optionSize => 28 * fontScale;
   double get metadataSize => 18 * fontScale;

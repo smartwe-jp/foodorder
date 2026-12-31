@@ -66,7 +66,7 @@ void main() {
               .widget<ProductLabelHeader>(find.byType(ProductLabelHeader));
           final productName = header.title as AutoSizeText;
           expect(productName.style!.fontSize, 28);
-          expect(productName.minFontSize, 18);
+          expect(productName.minFontSize, 24);
           expect(productName.maxLines, 2);
           expect(productName.overflow, TextOverflow.ellipsis);
           expect(header.numberSize, 44);
